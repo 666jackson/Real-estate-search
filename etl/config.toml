@@ -1,0 +1,15 @@
+# etl 設定。修改後重跑 python -m etl.parse 即可生效。
+
+[special]
+# 備註含任一關鍵字 → is_special = 1（預設在網站上排除）
+keywords = [
+  "親友", "特殊關係", "急買急賣", "瑕疵", "含增建",
+  "毛胚", "債權債務", "政府機關", "公司間",
+]
+
+[units]
+sqm_per_ping = 3.3058
+
+[sanity]
+max_total_floors = 120   # 超過視為無法解析（台北 101 為 101 層）
+min_area_ex_parking_ping = 1.0   # 扣車位後面積小於此值 → 每坪單價設 NULL（多為純車位交易；也避免浮點誤差除以近 0）

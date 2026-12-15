@@ -1,0 +1,20 @@
+data/raw/
+data/*.db
+storage/
+.env
+__pycache__/
+*.part
+data/interim/
+.venv/
+data/*.csv
+data/*.db-*
+.pytest_cache/
+# 含 Google Cloud 主控台截圖，不進版控
+image1.png
+# 舊的爬蟲筆記本，與本專案無關，不進版控
+HouseWebSearch4.ipynb
+House_websearch2.ipynb
+# local-only docs
+CLAUDE.md
+AGENTS.md
+README.local.md

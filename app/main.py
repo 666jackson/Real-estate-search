@@ -1,0 +1,49 @@
+"""大台北實價登錄總價地圖 — FastAPI
+
+啟動：.venv/bin/uvicorn app.main:app --port 8000
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from contextlib import asynccontextmanager
+
+from app import api_admin, api_buildings, api_transactions
+from app.auth import current_mode  # noqa: F401  (同時載入 .env)
+from app.db import DB_PATH, connect
+from app.fastindex import get_index
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if DB_PATH.exists():  # 啟動時先載入 /api/buildings 的記憶體快取，避免第一個請求慢
+        get_index(connect())
+    yield
+
+
+app = FastAPI(title="大台北實價登錄總價地圖", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=1)  # 等級 9 壓 6.8MB 要 0.8s；等級 1 只要 0.05s
+app.include_router(api_transactions.router)
+app.include_router(api_buildings.router)
+app.include_router(api_admin.router)
+
+
+@app.get("/api/config")
+def config():
+    """前端用的公開設定。Google key 必須是「瀏覽器用、限制 HTTP referrer、只開 Maps Embed API」的 key；
+    它本來就會出現在瀏覽器，不是祕密，但絕不可放伺服器端用的 key。"""
+    import os
+    return {"maps_embed_key": os.environ.get("GOOGLE_MAPS_EMBED_KEY") or None}
+
+
+@app.get("/api/me")
+def me(request: Request):
+    return current_mode(request)
+
+
+# 前端靜態檔。注意：storage/private_photos/ 絕不可掛成靜態目錄（CLAUDE.md）。
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")

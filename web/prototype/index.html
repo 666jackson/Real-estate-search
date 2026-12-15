@@ -1,0 +1,748 @@
+<title>大台北總價地圖</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap">
+<style>
+/* Layout: one-screen map app — header / [filters | map + histogram | building sheet] */
+:root{
+  --bg:#e9eeec; --panel:#fbfcfb; --ink:#16201e; --muted:#5a6966; --line:#d3dbd8;
+  --accent:#0d6e5b; --accent-ink:#ffffff; --accent-soft:#d7ebe5;
+  --priv:#b0204f; --priv-soft:#f8dde6; --warn:#a15c00; --warn-soft:#fbecd4;
+  --map:#dfe6e3; --shadow:0 6px 24px rgba(20,40,35,.14);
+  --f-body:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --f-display:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --f-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1514; --panel:#161e1d; --ink:#e2eae8; --muted:#90a19d; --line:#283533;
+  --accent:#3fbf9f; --accent-ink:#06211a; --accent-soft:#163a32;
+  --priv:#ff6f9c; --priv-soft:#3b1624; --warn:#f0b35a; --warn-soft:#372811;
+  --map:#1b2423; --shadow:0 6px 24px rgba(0,0,0,.45); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1514; --panel:#161e1d; --ink:#e2eae8; --muted:#90a19d; --line:#283533;
+  --accent:#3fbf9f; --accent-ink:#06211a; --accent-soft:#163a32;
+  --priv:#ff6f9c; --priv-soft:#3b1624; --warn:#f0b35a; --warn-soft:#372811;
+  --map:#1b2423; --shadow:0 6px 24px rgba(0,0,0,.45); color-scheme:dark}
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+
+.app{height:100%;display:grid;grid-template-rows:auto auto 1fr}
+/* header */
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);
+  padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand h1{margin:0;font-family:var(--f-display);font-size:19px;letter-spacing:.02em;white-space:nowrap}
+.brand small{color:var(--muted);font-size:12px;white-space:nowrap}
+.spacer{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 11px;font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg button:disabled{color:var(--muted);cursor:not-allowed;opacity:.7}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;font-size:13px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.small{padding:3px 9px;font-size:12px}
+.mode-wrap{display:flex;align-items:center;gap:8px;font-size:13px}
+.mode-wrap select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 8px}
+.who{color:var(--muted);font-size:12px}
+.filter-toggle{display:none}
+
+.privbar{background:var(--priv);color:#fff;font-size:13px;font-weight:500;text-align:center;padding-block:5px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* main grid */
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0;position:relative}
+aside.filters{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.fgroup{display:flex;flex-direction:column;gap:8px}
+.fgroup > label,.flabel{font-size:12px;color:var(--muted);letter-spacing:.06em;font-weight:500}
+.fgroup.hero{background:var(--accent-soft);border-radius:10px;padding:12px;margin:-2px -4px 0}
+.fgroup.hero .flabel{color:var(--ink);font-size:13px;letter-spacing:.04em}
+.price-readout{font-family:var(--f-num);font-size:20px;font-weight:500;letter-spacing:-.01em}
+.price-readout span{font-family:var(--f-body);font-size:12px;color:var(--muted);font-weight:400;margin-left:2px}
+.dual{position:relative;height:26px}
+.dual .track,.dual .fill{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px}
+.dual .track{left:0;right:0;background:var(--line)}
+.dual .fill{background:var(--accent)}
+.dual input{position:absolute;left:0;top:0;width:100%;height:26px;margin:0;pointer-events:none;-webkit-appearance:none;appearance:none;background:none}
+.dual input::-webkit-slider-runnable-track{background:none;height:26px}
+.dual input::-moz-range-track{background:none}
+.dual input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:18px;height:18px;margin-top:4px;border-radius:50%;background:var(--panel);border:2px solid var(--accent);cursor:grab}
+.dual input::-moz-range-thumb{pointer-events:auto;width:14px;height:14px;border-radius:50%;background:var(--panel);border:2px solid var(--accent);cursor:grab}
+.row{display:flex;gap:8px;align-items:center}
+.row > *{min-width:0}
+.inp{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 8px;font-size:13px}
+.inp.num{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip.city{font-weight:500}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.switch input{appearance:none;-webkit-appearance:none;width:36px;height:20px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--panel);transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{transform:translateX(16px)}
+.hint{font-size:12px;color:var(--muted);line-height:1.5}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid2 > *{min-width:0}
+.sub{font-size:12px;color:var(--muted)}
+
+/* map column */
+.stage{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+.statbar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+.statbar b{font-family:var(--f-num);font-weight:500}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font-weight:500;letter-spacing:.04em}
+.pill.priv{background:var(--priv-soft);color:var(--priv)}
+.pill.ok{background:var(--accent-soft);color:var(--accent)}
+#map{position:relative;min-height:0;background:var(--map)}
+.maplibregl-map{position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.maplibregl-canvas-container.maplibregl-interactive{cursor:grab}
+.maplibregl-canvas{position:absolute;left:0;top:0}
+.maplibregl-marker{position:absolute;top:0;left:0;will-change:transform}
+.dlabel{font-size:11px;color:var(--muted);font-weight:500;letter-spacing:.08em;pointer-events:none;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+.legend{position:absolute;left:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:5px;z-index:2}
+.legend .ttl{color:var(--muted);letter-spacing:.06em}
+.legend .sw{display:flex;align-items:center;gap:6px;font-family:var(--f-num)}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.mapctl button{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:17px;line-height:1;box-shadow:var(--shadow)}
+.credits{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:var(--muted);background:color-mix(in srgb,var(--panel) 80%,transparent);padding:2px 6px;border-radius:5px;z-index:2;max-width:calc(100% - 16px);text-align:right}
+.tilenote{position:absolute;left:12px;bottom:6px;font-size:11px;color:var(--warn);background:var(--warn-soft);padding:3px 8px;border-radius:6px;z-index:2}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:var(--shadow);z-index:3;white-space:nowrap}
+.tip b{font-family:var(--f-num);font-weight:500}
+
+/* histogram */
+.histo{background:var(--panel);border-top:1px solid var(--line);padding:8px 16px 6px}
+.histo-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.histo-head strong{color:var(--ink);font-weight:500}
+#histo-svg{display:block;width:100%;height:120px}
+#histo-svg .bar{cursor:pointer}
+#histo-svg text{font-family:var(--f-num);font-size:10px;fill:var(--muted)}
+
+/* building sheet */
+.sheet{position:absolute;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:var(--shadow);z-index:5;display:flex;flex-direction:column;min-height:0}
+.sheet-head{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.sheet-head h2{margin:0;font-size:16px;line-height:1.4;text-wrap:balance}
+.sheet-head .meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--muted)}
+.sheet-body{overflow-y:auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:16px;min-height:0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:8px}
+.kpi .k{font-size:11px;color:var(--muted)}
+.kpi .v{font-family:var(--f-num);font-size:15px;font-weight:500;margin-top:2px}
+.media{display:flex;flex-direction:column;gap:8px}
+.carousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;border-radius:10px;scrollbar-width:thin;min-width:0}
+.slide{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/3;max-width:100%;border-radius:10px;position:relative;overflow:hidden;background:var(--line)}
+.slide img{width:100%;height:100%;object-fit:cover;display:block}
+.slide .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.92);font-size:13px;letter-spacing:.1em}
+.slide .scope{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:5px;padding:2px 7px}
+.slide .src{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:5px;padding:2px 7px;text-decoration:none}
+.car-nav{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);font-size:13px}
+.linkbtn{display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+.linkbtn:hover{border-color:var(--accent)}
+.linkbtn .go{color:var(--accent);font-weight:500;white-space:nowrap}
+.adminrow{display:flex;gap:8px;flex-wrap:wrap}
+.adminform{border:1px solid var(--priv);background:var(--priv-soft);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table.tx{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+table.tx th{position:sticky;top:0;background:var(--bg);color:var(--muted);font-weight:500;text-align:right;padding:6px 8px;font-size:11px}
+table.tx th:first-child,table.tx td:first-child{text-align:left}
+table.tx td{padding:6px 8px;border-top:1px solid var(--line);text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+table.tx tr.dim td{opacity:.42}
+table.tx td.sp{font-family:var(--f-body)}
+.sp-badge{font-size:10.5px;background:var(--warn-soft);color:var(--warn);border-radius:4px;padding:1px 5px}
+.sec-title{font-size:12px;color:var(--muted);letter-spacing:.06em;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.api{border:1px solid var(--line);border-radius:8px;font-size:12px}
+details.api summary{padding:8px 10px;cursor:pointer;color:var(--muted)}
+details.api pre{margin:0;padding:10px;border-top:1px solid var(--line);overflow-x:auto;font-family:var(--f-num);font-size:11px;line-height:1.5;max-height:260px}
+
+/* modal */
+.scrim{position:fixed;inset:0;background:rgba(10,20,18,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal{background:var(--panel);border-radius:14px;padding:20px;width:min(360px,100%);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.modal h3{margin:0;font-size:16px}
+.err{color:var(--priv);font-size:12px;min-height:1em}
+
+@media (max-width:860px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  aside.filters{position:absolute;inset:0 auto 0 0;width:min(320px,88%);z-index:8;box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .2s}
+  aside.filters.open{transform:none}
+  .filter-toggle{display:inline-block}
+  .brand small{display:none}
+  .sheet{top:auto;height:68%;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
+  #histo-svg{height:90px}
+  .legend{top:auto;bottom:30px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <button class="btn filter-toggle" id="btn-filters" aria-controls="filters">篩選</button>
+    <div class="brand"><h1>大台北總價地圖</h1><small>以總價篩選實價登錄成交案</small></div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="地圖模式">
+      <button aria-pressed="true">2D 地圖</button>
+      <button disabled title="第三階段：CesiumJS + Google 3D Tiles">3D 城市</button>
+    </div>
+    <div id="auth-area"></div>
+  </header>
+  <div class="privbar" id="privbar" hidden>私人模式：照片與管理功能只有你看得到。切回公開模式後立即隱藏。</div>
+
+  <div class="main">
+    <aside class="filters" id="filters" aria-label="篩選條件">
+      <div class="fgroup hero">
+        <div class="flabel">總價區間（萬元）</div>
+        <div class="price-readout" id="price-readout"></div>
+        <div class="dual">
+          <div class="track"></div><div class="fill" id="dual-fill"></div>
+          <input type="range" id="pmin" min="0" max="8000" step="50" aria-label="總價下限（萬）">
+          <input type="range" id="pmax" min="0" max="8000" step="50" aria-label="總價上限（萬）">
+        </div>
+        <div class="row">
+          <input class="inp num" id="pmin-n" type="number" min="0" step="50" aria-label="下限">
+          <span class="sub">至</span>
+          <input class="inp num" id="pmax-n" type="number" min="0" step="50" placeholder="不限" aria-label="上限">
+        </div>
+        <div class="chips" id="price-presets"></div>
+        <label class="switch" for="incl-park">價格含車位<input type="checkbox" id="incl-park"></label>
+        <div class="hint" id="park-hint"></div>
+      </div>
+
+      <div class="fgroup">
+        <div class="flabel">縣市</div>
+        <div class="chips" id="cities"></div>
+      </div>
+      <div class="fgroup">
+        <div class="flabel">行政區 <span class="sub">（不選＝全部）</span></div>
+        <div class="chips" id="districts"></div>
+      </div>
+      <div class="fgroup">
+        <div class="flabel">坪數（扣車位）</div>
+        <div class="row"><input class="inp num" id="amin" type="number" min="0" placeholder="最小"><span class="sub">至</span><input class="inp num" id="amax" type="number" min="0" placeholder="最大"></div>
+      </div>
+      <div class="grid2">
+        <div class="fgroup"><label for="rooms">房數</label>
+          <select class="inp" id="rooms"><option value="any">不限</option><option value="1">1 房</option><option value="2">2 房</option><option value="3">3 房</option><option value="4">4 房以上</option></select></div>
+        <div class="fgroup"><label for="agemax">屋齡上限</label>
+          <select class="inp" id="agemax"><option value="any">不限</option><option value="5">5 年內</option><option value="10">10 年內</option><option value="20">20 年內</option><option value="30">30 年內</option></select></div>
+        <div class="fgroup"><label for="btype">建物型態</label>
+          <select class="inp" id="btype"><option value="any">全部</option><option>住宅大樓</option><option>華廈</option><option>公寓</option><option>透天厝</option></select></div>
+        <div class="fgroup"><label for="txtype">交易類型</label>
+          <select class="inp" id="txtype"><option value="any">全部</option><option>買賣</option><option>預售屋</option></select></div>
+      </div>
+      <div class="fgroup">
+        <div class="flabel">成交期間</div>
+        <div class="row"><input class="inp" id="dfrom" type="month" min="2012-08" max="2026-12" aria-label="起"><span class="sub">至</span><input class="inp" id="dto" type="month" min="2012-08" max="2026-12" aria-label="迄"></div>
+      </div>
+      <div class="fgroup">
+        <label class="switch" for="special">顯示特殊交易<input type="checkbox" id="special"></label>
+        <div class="hint">備註含親友、特殊關係、急買急賣、含增建等關鍵字的成交，預設排除。</div>
+      </div>
+      <div class="fgroup">
+        <div class="flabel">照片／連結</div>
+        <div class="seg" id="photo-filter" role="group" aria-label="照片篩選"></div>
+      </div>
+      <button class="btn" id="reset">重設篩選</button>
+    </aside>
+
+    <section class="stage">
+      <div class="statbar" id="statbar"></div>
+      <div id="map">
+        <div class="legend" id="legend"></div>
+        <div class="mapctl">
+          <button id="zin" aria-label="放大">＋</button>
+          <button id="zout" aria-label="縮小">－</button>
+          <button id="zhome" aria-label="回到大台北" style="font-size:13px">⌂</button>
+        </div>
+        <div class="tilenote" id="tilenote" hidden>底圖無法在此預覽環境載入，正式版使用國土測繪中心通用版電子地圖</div>
+        <div class="credits">底圖 © 內政部國土測繪中心 ｜ 成交資料格式依內政部實價登錄（本原型為模擬資料）</div>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="histo">
+        <div class="histo-head"><span><strong>總價分布</strong>　其他條件已套用；灰色為目前總價區間以外，點長條可直接套用該區間</span><span id="histo-meta" class="num"></span></div>
+        <svg id="histo-svg" role="img" aria-label="總價分布直方圖"></svg>
+      </div>
+      <div class="sheet" id="sheet" hidden></div>
+    </section>
+  </div>
+</div>
+<div class="scrim" id="login-scrim" hidden>
+  <form class="modal" id="login-form">
+    <h3>管理員登入</h3>
+    <input class="inp" id="lg-user" autocomplete="username" placeholder="帳號" value="admin">
+    <input class="inp" id="lg-pass" type="password" autocomplete="current-password" placeholder="密碼">
+    <div class="hint">原型示範帳密：admin / demo。連續失敗 5 次會鎖定 10 分鐘（模擬後端限流）。</div>
+    <div class="err" id="lg-err"></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" id="lg-cancel">取消</button><button class="btn primary">登入</button></div>
+  </form>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+/* ============ 模擬資料（形狀對應 CLAUDE.md 的 transactions schema） ============ */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = mulberry32(20261212);
+const rnd=(a,b)=>a+R()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(R()*a.length)];
+const gauss=()=>{let u=0,v=0;while(!u)u=R();while(!v)v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+
+// u = 2024 年行情每坪萬元（粗估，僅供原型）
+const DISTRICTS = [
+ ['台北市','大安區',121.5435,25.0264,112,['忠孝東路四段','復興南路一段','和平東路二段','信義路四段']],
+ ['台北市','信義區',121.5718,25.0306,105,['松仁路','基隆路一段','忠孝東路五段','吳興街']],
+ ['台北市','中正區',121.5199,25.0324,100,['羅斯福路二段','南昌路二段','重慶南路三段']],
+ ['台北市','松山區',121.5578,25.0500,100,['南京東路五段','八德路四段','民生東路四段']],
+ ['台北市','中山區',121.5333,25.0685,86,['林森北路','中山北路二段','建國北路二段','民權東路二段']],
+ ['台北市','南港區',121.6066,25.0457,85,['南港路一段','經貿二路','研究院路一段']],
+ ['台北市','內湖區',121.5888,25.0697,76,['成功路四段','內湖路一段','民權東路六段']],
+ ['台北市','士林區',121.5245,25.0930,76,['中山北路六段','文林路','承德路四段']],
+ ['台北市','大同區',121.5130,25.0634,72,['承德路三段','民生西路','重慶北路二段']],
+ ['台北市','北投區',121.5010,25.1320,66,['石牌路二段','中央北路一段','大度路三段']],
+ ['台北市','文山區',121.5700,24.9989,65,['木柵路三段','興隆路二段','景興路']],
+ ['台北市','萬華區',121.4977,25.0287,62,['西園路二段','萬大路','康定路']],
+ ['新北市','永和區',121.5150,25.0090,66,['永和路二段','中正路','竹林路']],
+ ['新北市','板橋區',121.4627,25.0115,63,['文化路一段','縣民大道二段','中山路二段','四川路一段']],
+ ['新北市','新店區',121.5400,24.9680,61,['中正路','北新路二段','安康路二段']],
+ ['新北市','三重區',121.4870,25.0615,58,['重新路三段','正義北路','三和路四段']],
+ ['新北市','中和區',121.4990,24.9995,56,['中和路','景平路','中山路二段']],
+ ['新北市','新莊區',121.4500,25.0360,51,['中正路','思源路','新泰路']],
+ ['新北市','土城區',121.4440,24.9725,51,['中央路二段','學府路一段','金城路二段']],
+ ['新北市','蘆洲區',121.4730,25.0850,50,['中山一路','長安街','三民路']],
+ ['新北市','汐止區',121.6580,25.0630,45,['大同路二段','新台五路一段','福德一路']],
+ ['新北市','五股區',121.4380,25.0830,43,['成泰路一段','四維路','中興路四段']],
+ ['新北市','泰山區',121.4310,25.0590,42,['明志路二段','泰林路二段']],
+ ['新北市','樹林區',121.4200,24.9910,40,['中山路一段','保安街一段']],
+ ['新北市','林口區',121.3900,25.0770,38,['文化三路一段','仁愛路二段']],
+ ['新北市','三峽區',121.3690,24.9340,35,['大學路','中華路']],
+ ['新北市','淡水區',121.4410,25.1700,32,['中正東路二段','淡金路三段','新市一路三段']],
+ ['新北市','鶯歌區',121.3510,24.9550,30,['中正三路','建國路']],
+].map(([city,name,lng,lat,u,roads])=>({city,name,lng,lat,u,roads}));
+
+const SPECIAL_NOTES=['親友、員工或其他特殊關係間之交易','含增建或未登記建物','急買急賣','瑕疵物件','毛胚屋'];
+const NORMAL_NOTES=['','','','含車位','陽台外推','頂樓',''];
+const idx=y=>0.78+(y-2012)*0.035+(y>=2020?(y-2020)*0.032:0);
+const IDX24=idx(2024);
+const pad=n=>String(n).padStart(2,'0');
+const ym=(y,m)=>`${y}-${pad(m)}`;
+const PRESALE_NAMES=['璞','時代','森活','仰','御','學苑','綠','公園','境','首席'];
+
+const BUILDINGS=[], TX=[];
+let txSeq=0, photoSeq=0, linkSeq=0;
+for(const d of DISTRICTS){
+  const nb = d.city==='台北市'?24:17;
+  for(let i=0;i<nb;i++){
+    const r=R(), ntp=d.city==='新北市';
+    const btype = r<0.52?'住宅大樓': r<0.76?'華廈': r<(ntp?0.93:0.97)?'公寓':'透天厝';
+    const floors = btype==='住宅大樓'?rint(12,29): btype==='華廈'?rint(7,10): btype==='公寓'?rint(4,5):rint(3,4);
+    let cy = btype==='公寓'?rint(1968,1992): btype==='華廈'?rint(1984,2008): btype==='透天厝'?rint(1975,2015): rint(1992,2029);
+    const presale = cy>=2026;
+    const cm = rint(1,12);
+    const road=pick(d.roads), no=rint(1,140)*2-1;
+    const addr=`${d.city}${d.name}${road}${no}~${no+29}號`;
+    const key=`${addr}|${floors}|${ym(cy,cm)}`;
+    const b={building_key:key,city:d.city,district:d.name,address_range:addr,
+      lng:d.lng+gauss()*0.0085,lat:d.lat+gauss()*0.0068,
+      building_type:btype,total_floors:floors,completed_date:`${ym(cy,cm)}-01`,
+      project_name: presale? d.name.slice(0,2)+pick(PRESALE_NAMES)+pick(['','苑','邸','匯']):null,
+      tx:[],links:[],photos:[]};
+    const n=presale?rint(4,26):1+Math.floor(R()*R()*24);
+    for(let k=0;k<n;k++){
+      let y,m;
+      if(presale){y=rint(2023,2026);m=rint(1,y===2026?11:12);}
+      else{const start=Math.max(2012.6,cy+cm/12);const t=rnd(start,2026.9);y=Math.floor(t);m=Math.min(12,Math.max(1,Math.floor((t-y)*12)+1));if(y===2012&&m<8)m=8;if(y===2026&&m>11)m=11;}
+      const date=`${ym(y,m)}-${pad(rint(1,28))}`;
+      const age=presale?null:Math.max(0,+(y+m/12-(cy+cm/12)).toFixed(1));
+      const hasPark=(btype==='住宅大樓'||btype==='華廈')&&R()<0.58;
+      const parkArea=hasPark?rnd(7.5,12):0;
+      const areaEx= btype==='透天厝'?rnd(45,110): btype==='公寓'?rnd(18,40): rnd(14,62);
+      const area=areaEx+parkArea;
+      let unit=d.u*idx(y)/IDX24*(1-Math.min(0.38,(age||0)*0.009))*(presale?1.12:1)*(1+gauss()*0.08);
+      if(btype==='透天厝')unit*=0.8;
+      const special=R()<0.045;
+      if(special)unit*=rnd(0.6,0.9);
+      const pex=Math.round(unit*areaEx*10000/1000)*1000;
+      const ppark=hasPark?Math.round(rnd(130,330)*(d.u/70))*10000:0;
+      const f=rint(1,floors);
+      const rooms=areaEx<17?1:areaEx<27?2:areaEx<46?3:4;
+      const t={id:`RPMOCK${String(++txSeq).padStart(6,'0')}`,city:d.city,district:d.name,address_range:addr,building_key:key,
+        lat:b.lat,lng:b.lng,tx_date:date,tx_type:presale?'預售屋':'買賣',project_name:b.project_name,building_type:btype,
+        floor:`${f}層`,floor_n:f,total_floors:floors,completed_date:b.completed_date,age_years:age,
+        rooms,halls:rooms>1?2:1,baths:rooms>2?2:1,
+        area_ping:+area.toFixed(2),area_ex_parking_ping:+areaEx.toFixed(2),
+        total_price:pex+ppark,parking_price:ppark,price_ex_parking:pex,unit_price_ping:Math.round(pex/areaEx),
+        has_parking:hasPark?1:0,is_special:special?1:0,note:special?pick(SPECIAL_NOTES):pick(NORMAL_NOTES),source_file:presale?`${d.city==='台北市'?'a':'f'}_lvr_land_b.csv`:`${d.city==='台北市'?'a':'f'}_lvr_land_a.csv`};
+      b.tx.push(t);TX.push(t);
+    }
+    b.tx.sort((a,c)=>c.tx_date.localeCompare(a.tx_date));
+    if(R()<0.27){b.links.push({id:++linkSeq,url:`https://sale.591.com.tw/?keywords=${encodeURIComponent(road)}`,scope:R()<0.5?'same_unit':'same_community',matched_by:R()<0.65?'auto':'manual'});}
+    if(R()<0.16){const np=rint(1,4);for(let p=0;p<np;p++)b.photos.push({id:++photoSeq,scope:p===0&&R()<0.6?'same_unit':'same_community',source_url:'https://sale.591.com.tw/',hue:rint(0,360),src:null,transaction_id:p===0?b.tx[0].id:null});}
+    BUILDINGS.push(b);
+  }
+}
+const BY_KEY=new Map(BUILDINGS.map(b=>[b.building_key,b]));
+const PHOTO_BY_ID=new Map(); BUILDINGS.forEach(b=>b.photos.forEach(p=>PHOTO_BY_ID.set(p.id,{...p,building_key:b.building_key})));
+
+/* ============ 模擬後端（照片可見性只在這裡判斷） ============ */
+const server = (()=>{
+  let session=null; // {user, mode, exp}
+  const fails=[]; let lockedUntil=0;
+  const isPrivate=()=>!!session && session.mode==='private';
+  const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:Math.round((s[m-1]+s[m])/2)};
+  function matchTx(t,f,skipPrice){
+    if(!f.city.includes(t.city))return false;
+    if(f.district.length&&!f.district.includes(t.district))return false;
+    if(!skipPrice){
+      const p=(f.include_parking?t.total_price:t.price_ex_parking)/1e4;
+      if(p<f.price_min)return false;
+      if(f.price_max!=null&&p>f.price_max)return false;
+    }
+    if(f.area_min!=null&&t.area_ex_parking_ping<f.area_min)return false;
+    if(f.area_max!=null&&t.area_ex_parking_ping>f.area_max)return false;
+    if(f.rooms!=null&&(f.rooms>=4?t.rooms<4:t.rooms!==f.rooms))return false;
+    if(f.age_max!=null&&t.age_years!=null&&t.age_years>f.age_max)return false;
+    if(f.building_type&&t.building_type!==f.building_type)return false;
+    if(f.tx_type&&t.tx_type!==f.tx_type)return false;
+    const m=t.tx_date.slice(0,7);
+    if(f.date_from&&m<f.date_from)return false;
+    if(f.date_to&&m>f.date_to)return false;
+    if(!f.include_special&&t.is_special)return false;
+    return true;
+  }
+  function photoFilter(b,f){
+    const pf=(f.photo_filter==='has_photo'&&!isPrivate())?'all':f.photo_filter; // 公開模式收到 has_photo 視為 all
+    if(pf==='has_link')return b.links.length>0;
+    if(pf==='has_photo')return b.photos.length>0;
+    return true;
+  }
+  const strip=t=>{const {floor_n,...rest}=t;return rest};
+  return {
+    me:()=>({is_admin:!!session,mode:session?session.mode:'public'}),
+    login(user,pass){
+      const now=Date.now();
+      if(now<lockedUntil)return{status:429,body:{detail:`登入失敗次數過多，請 ${Math.ceil((lockedUntil-now)/60000)} 分鐘後再試`}};
+      if(user==='admin'&&pass==='demo'){session={user,mode:'public',exp:now+8*3600e3};fails.length=0;return{status:200,body:this.me()}}
+      fails.push(now);while(fails.length&&now-fails[0]>600e3)fails.shift();
+      if(fails.length>=5){lockedUntil=now+600e3;fails.length=0;return{status:429,body:{detail:'連續失敗 5 次，已鎖定 10 分鐘'}}}
+      return{status:401,body:{detail:`帳號或密碼錯誤（10 分鐘內第 ${fails.length} 次）`}};
+    },
+    logout(){session=null;return{status:200,body:this.me()}},
+    setMode(mode){if(!session)return{status:401};session.mode=mode;return{status:200,body:this.me()}},
+    buildings(f){
+      const out=[];
+      for(const b of BUILDINGS){
+        if(!photoFilter(b,f))continue;
+        const m=b.tx.filter(t=>matchTx(t,f));
+        if(!m.length)continue;
+        const r={building_key:b.building_key,lat:b.lat,lng:b.lng,count:m.length,
+          median_price:median(m.map(t=>f.include_parking?t.total_price:t.price_ex_parking)),
+          last_date:m[0].tx_date,has_link:b.links.length>0};
+        if(isPrivate())r.has_photo=b.photos.length>0;
+        out.push(r);
+      }
+      return out;
+    },
+    histogram(f){ // 套用價格以外的條件
+      const vals=[];
+      for(const b of BUILDINGS){if(!photoFilter(b,f))continue;for(const t of b.tx)if(matchTx(t,f,true))vals.push((f.include_parking?t.total_price:t.price_ex_parking)/1e4)}
+      return vals;
+    },
+    building(key,f){
+      const b=BY_KEY.get(key);if(!b)return{status:404};
+      const body={building_key:b.building_key,city:b.city,district:b.district,address_range:b.address_range,
+        building_type:b.building_type,total_floors:b.total_floors,completed_date:b.completed_date,project_name:b.project_name,
+        transactions:b.tx.map(t=>({...strip(t),matches_filter:matchTx(t,f)})),
+        listing_links:b.links.map(l=>({id:l.id,url:l.url,scope:l.scope,matched_by:l.matched_by}))};
+      if(isPrivate())body.photos=b.photos.map(p=>({id:p.id,scope:p.scope,source_url:p.source_url}));
+      return{status:200,body};
+    },
+    photo(id){ // GET /api/admin/photos/{id}
+      if(!session)return{status:401};
+      if(!isPrivate())return{status:403};
+      const p=b4photo(id);return p?{status:200,body:p}:{status:404};
+    },
+    addPhoto(key,{scope,src,source_url}){
+      if(!session)return{status:401};
+      const b=BY_KEY.get(key);const p={id:++photoSeq,scope,source_url:source_url||null,hue:rint(0,360),src,transaction_id:null};
+      b.photos.push(p);PHOTO_BY_ID.set(p.id,{...p,building_key:key});return{status:201,body:{id:p.id}};
+    },
+    deletePhoto(id){
+      if(!session)return{status:401};
+      for(const b of BUILDINGS){const i=b.photos.findIndex(p=>p.id===id);if(i>=0){b.photos.splice(i,1);PHOTO_BY_ID.delete(id);return{status:204}}}
+      return{status:404};
+    },
+    addLink(key,{url,scope}){
+      if(!session)return{status:401};
+      BY_KEY.get(key).links.push({id:++linkSeq,url,scope,matched_by:'manual'});return{status:201};
+    }
+  };
+  function b4photo(id){return PHOTO_BY_ID.get(id)||null}
+})();
+
+/* ============ 前端狀態 ============ */
+const PMAX=8000;
+const DEFAULTS={city:['台北市','新北市'],district:[],price_min:0,price_max:null,include_parking:false,area_min:null,area_max:null,
+  rooms:null,age_max:null,building_type:null,tx_type:null,date_from:'2012-08',date_to:'2026-12',include_special:false,photo_filter:'all'};
+const F={...structuredClone(DEFAULTS),price_min:1000,price_max:3000};
+let selectedKey=null, lastBuildings=[];
+const $=id=>document.getElementById(id);
+const wan=y=>Math.round(y/1e4).toLocaleString('zh-TW');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const COLORS=['#3a7fc4','#2aa79b','#8fbf3f','#e9b949','#ec7a3a','#d23a3a'];
+const BREAKS=[1000,1500,2000,2500,3500]; // 萬
+const colorFor=w=>{let i=0;while(i<BREAKS.length&&w>=BREAKS[i])i++;return COLORS[i]};
+
+/* ---- filter UI ---- */
+function buildFilterUI(){
+  const pc=$('price-presets');
+  [[0,1000,'1000 萬內'],[1000,2000,'1000–2000'],[2000,3000,'2000–3000'],[3000,5000,'3000–5000'],[5000,null,'5000 萬以上']].forEach(([a,b,l])=>{
+    const el=document.createElement('button');el.className='chip';el.textContent=l;el.type='button';
+    el.onclick=()=>{F.price_min=a;F.price_max=b;syncPrice();refresh()};pc.appendChild(el);
+  });
+  $('cities').innerHTML='';
+  ['台北市','新北市'].forEach(c=>{const el=document.createElement('button');el.className='chip city';el.type='button';el.textContent=c;el.dataset.city=c;
+    el.onclick=()=>{const i=F.city.indexOf(c);if(i>=0){if(F.city.length>1)F.city.splice(i,1)}else F.city.push(c);
+      F.district=F.district.filter(d=>F.city.includes(DISTRICTS.find(x=>x.name===d).city));syncAll();refresh()};$('cities').appendChild(el)});
+  const pmin=$('pmin'),pmax=$('pmax');
+  pmin.oninput=()=>{let v=+pmin.value;const hi=F.price_max??PMAX;if(v>hi)v=hi;F.price_min=v;syncPrice();refresh()};
+  pmax.oninput=()=>{let v=+pmax.value;if(v<F.price_min)v=F.price_min;F.price_max=v>=PMAX?null:v;syncPrice();refresh()};
+  $('pmin-n').onchange=e=>{F.price_min=Math.max(0,+e.target.value||0);if(F.price_max!=null&&F.price_min>F.price_max)F.price_max=F.price_min;syncPrice();refresh()};
+  $('pmax-n').onchange=e=>{const v=e.target.value===''?null:+e.target.value;F.price_max=v==null?null:Math.max(F.price_min,v);syncPrice();refresh()};
+  $('incl-park').onchange=e=>{F.include_parking=e.target.checked;syncPrice();refresh()};
+  const num=(id,k)=>$(id).onchange=e=>{F[k]=e.target.value===''?null:+e.target.value;refresh()};
+  num('amin','area_min');num('amax','area_max');
+  $('rooms').onchange=e=>{F.rooms=e.target.value==='any'?null:+e.target.value;refresh()};
+  $('agemax').onchange=e=>{F.age_max=e.target.value==='any'?null:+e.target.value;refresh()};
+  $('btype').onchange=e=>{F.building_type=e.target.value==='any'?null:e.target.value;refresh()};
+  $('txtype').onchange=e=>{F.tx_type=e.target.value==='any'?null:e.target.value;refresh()};
+  $('dfrom').onchange=e=>{F.date_from=e.target.value||null;refresh()};
+  $('dto').onchange=e=>{F.date_to=e.target.value||null;refresh()};
+  $('special').onchange=e=>{F.include_special=e.target.checked;refresh()};
+  $('reset').onclick=()=>{Object.assign(F,structuredClone(DEFAULTS));syncAll();refresh()};
+  $('btn-filters').onclick=()=>$('filters').classList.toggle('open');
+}
+function syncPrice(){
+  const hi=F.price_max??PMAX;
+  $('pmin').value=F.price_min;$('pmax').value=hi;
+  $('pmin-n').value=F.price_min;$('pmax-n').value=F.price_max??'';
+  $('dual-fill').style.left=(F.price_min/PMAX*100)+'%';$('dual-fill').style.width=((Math.min(hi,PMAX)-F.price_min)/PMAX*100)+'%';
+  $('price-readout').innerHTML=`${F.price_min.toLocaleString()}<span>萬</span> – ${F.price_max==null?'不限':F.price_max.toLocaleString()+'<span>萬</span>'}`;
+  $('incl-park').checked=F.include_parking;
+  $('park-hint').textContent=F.include_parking?'以「總價」篩選（含車位價格）。':'以「總價 − 車位總價」篩選，預設不含車位。';
+  document.querySelectorAll('#price-presets .chip').forEach((el,i)=>{
+    const p=[[0,1000],[1000,2000],[2000,3000],[3000,5000],[5000,null]][i];
+    el.setAttribute('aria-pressed',String(p[0]===F.price_min&&p[1]===F.price_max));
+  });
+}
+function syncAll(){
+  syncPrice();
+  document.querySelectorAll('#cities .chip').forEach(el=>el.setAttribute('aria-pressed',String(F.city.includes(el.dataset.city))));
+  const dc=$('districts');dc.innerHTML='';
+  DISTRICTS.filter(d=>F.city.includes(d.city)).forEach(d=>{const el=document.createElement('button');el.type='button';el.className='chip';el.textContent=d.name;
+    el.setAttribute('aria-pressed',String(F.district.includes(d.name)));
+    el.onclick=()=>{const i=F.district.indexOf(d.name);i>=0?F.district.splice(i,1):F.district.push(d.name);el.setAttribute('aria-pressed',String(i<0));refresh()};dc.appendChild(el)});
+  $('amin').value=F.area_min??'';$('amax').value=F.area_max??'';
+  $('rooms').value=F.rooms??'any';$('agemax').value=F.age_max??'any';$('btype').value=F.building_type??'any';$('txtype').value=F.tx_type??'any';
+  $('dfrom').value=F.date_from??'';$('dto').value=F.date_to??'';$('special').checked=F.include_special;
+  renderPhotoFilter();
+}
+function renderPhotoFilter(){
+  const me=server.me(),priv=me.is_admin&&me.mode==='private';
+  if(!priv&&F.photo_filter==='has_photo')F.photo_filter='all';
+  const opts=priv?[['all','全部'],['has_photo','有照片'],['has_link','有連結']]:[['all','全部'],['has_link','有連結']];
+  const box=$('photo-filter');box.innerHTML='';
+  opts.forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.setAttribute('aria-pressed',String(F.photo_filter===v));
+    b.onclick=()=>{F.photo_filter=v;renderPhotoFilter();refresh()};box.appendChild(b)});
+}
+
+/* ---- header / auth ---- */
+function renderAuth(){
+  const me=server.me(),a=$('auth-area');
+  if(!me.is_admin){a.innerHTML='<button class="btn" id="btn-login">管理員登入</button>';$('btn-login').onclick=openLogin}
+  else{
+    a.innerHTML=`<div class="mode-wrap"><span class="who">admin</span><label for="mode-sel">模式</label>
+      <select id="mode-sel"><option value="public">公開</option><option value="private">私人</option></select>
+      <button class="btn small" id="btn-logout">登出</button></div>`;
+    $('mode-sel').value=me.mode;
+    $('mode-sel').onchange=e=>{server.setMode(e.target.value);onAuthChange()};
+    $('btn-logout').onclick=()=>{server.logout();onAuthChange()};
+  }
+  $('privbar').hidden=!(me.is_admin&&me.mode==='private');
+}
+function onAuthChange(){renderAuth();renderPhotoFilter();refresh();}
+function openLogin(){$('login-scrim').hidden=false;$('lg-err').textContent='';$('lg-pass').value='';$('lg-pass').focus()}
+$('lg-cancel').onclick=()=>$('login-scrim').hidden=true;
+$('login-form').addEventListener('submit',e=>{e.preventDefault();
+  const r=server.login($('lg-user').value.trim(),$('lg-pass').value);
+  if(r.status===200){$('login-scrim').hidden=true;onAuthChange()}else $('lg-err').textContent=r.body.detail;});
+
+/* ---- map ---- */
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let map=null, mapReady=false;
+const HOME={center:[121.515,25.045],zoom:11.2};
+function initMap(){
+  if(typeof maplibregl==='undefined'){$('tilenote').hidden=false;$('tilenote').textContent='地圖函式庫無法載入';return}
+  map=new maplibregl.Map({container:'map',attributionControl:false,...HOME,minZoom:9,maxZoom:18,
+    style:{version:8,sources:{
+      nlsc:{type:'raster',tiles:['https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}'],tileSize:256,maxzoom:19},
+      b:{type:'geojson',data:{type:'FeatureCollection',features:[]}}},
+      layers:[{id:'bg',type:'background',paint:{'background-color':cssVar('--map')}},
+        {id:'nlsc',type:'raster',source:'nlsc',paint:{'raster-opacity':0.9}},
+        {id:'b-halo',type:'circle',source:'b',filter:['==',['get','key'],''],paint:{'circle-radius':['+',['get','r'],5],'circle-color':'rgba(0,0,0,0)','circle-stroke-width':2.5,'circle-stroke-color':cssVar('--ink')}},
+        {id:'b',type:'circle',source:'b',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],'circle-opacity':0.88,'circle-stroke-width':1,'circle-stroke-color':cssVar('--panel')}}]}});
+  let tileErr=false;
+  map.on('error',e=>{if(!tileErr&&e&&e.sourceId==='nlsc'){tileErr=true;map.setLayoutProperty('nlsc','visibility','none');$('tilenote').hidden=false}});
+  map.on('load',()=>{mapReady=true;
+    DISTRICTS.forEach(d=>{const el=document.createElement('div');el.className='dlabel';el.textContent=d.name;new maplibregl.Marker({element:el}).setLngLat([d.lng,d.lat+0.012]).addTo(map)});
+    pushMap();});
+  const tip=$('tip');
+  map.on('mousemove','b',e=>{map.getCanvas().style.cursor='pointer';const p=e.features[0].properties;
+    tip.hidden=false;tip.innerHTML=`${esc(p.addr)}<br>中位數 <b>${wan(p.med)}</b> 萬 · <b>${p.n}</b> 筆`;
+    const w=$('map').clientWidth;tip.style.left=Math.min(e.point.x+12,w-tip.offsetWidth-8)+'px';tip.style.top=(e.point.y+12)+'px'});
+  map.on('mouseleave','b',()=>{map.getCanvas().style.cursor='';tip.hidden=true});
+  map.on('click','b',e=>{openSheet(e.features[0].properties.key)});
+  $('zin').onclick=()=>map.zoomIn();$('zout').onclick=()=>map.zoomOut();$('zhome').onclick=()=>map.flyTo(HOME);
+  const themeSync=()=>{if(!mapReady)return;map.setPaintProperty('bg','background-color',cssVar('--map'));map.setPaintProperty('b','circle-stroke-color',cssVar('--panel'));map.setPaintProperty('b-halo','circle-stroke-color',cssVar('--ink'))};
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeSync);
+  new MutationObserver(themeSync).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+function pushMap(){
+  if(!mapReady)return;
+  map.getSource('b').setData({type:'FeatureCollection',features:lastBuildings.map(b=>({type:'Feature',geometry:{type:'Point',coordinates:[b.lng,b.lat]},
+    properties:{key:b.building_key,n:b.count,med:b.median_price,c:colorFor(b.median_price/1e4),r:Math.min(17,4+Math.sqrt(b.count)*2.3),addr:BY_KEY.get(b.building_key).address_range.replace(/^(台北市|新北市)/,'')}}))});
+  map.setFilter('b-halo',['==',['get','key'],selectedKey||'']);
+}
+function renderLegend(){
+  const lbl=[`< ${BREAKS[0].toLocaleString()}`];for(let i=0;i<BREAKS.length-1;i++)lbl.push(`${BREAKS[i].toLocaleString()}–${BREAKS[i+1].toLocaleString()}`);lbl.push(`≥ ${BREAKS.at(-1).toLocaleString()}`);
+  $('legend').innerHTML=`<div class="ttl">${F.include_parking?'總價':'扣車位總價'}中位數（萬）</div>`+COLORS.map((c,i)=>`<div class="sw"><i style="background:${c}"></i>${lbl[i]}</div>`).join('')+`<div class="ttl" style="margin-top:2px">圓越大＝成交筆數越多</div>`;
+}
+
+/* ---- stats + histogram ---- */
+function renderStats(){
+  const n=lastBuildings.reduce((s,b)=>s+b.count,0);
+  const all=[];lastBuildings.forEach(b=>{for(const t of BY_KEY.get(b.building_key).tx)all.push(t)});
+  const me=server.me();
+  $('statbar').innerHTML=`<span>符合 <b>${n.toLocaleString()}</b> 筆</span><span><b>${lastBuildings.length.toLocaleString()}</b> 棟</span>
+    <span>${F.include_parking?'含車位':'扣車位'}　${F.price_min.toLocaleString()}–${F.price_max==null?'不限':F.price_max.toLocaleString()} 萬</span>
+    <span class="pill">模擬資料・非真實成交</span>${me.is_admin&&me.mode==='private'?'<span class="pill priv">私人模式</span>':''}`;
+}
+function renderHisto(){
+  const vals=server.histogram(F), step=250, maxV=6000, nb=maxV/step+1;
+  const bins=new Array(nb).fill(0);vals.forEach(v=>{bins[Math.min(nb-1,Math.floor(v/step))]++});
+  const svg=$('histo-svg'),W=svg.clientWidth||600,H=svg.clientHeight||120,pl=34,pr=6,pt=6,pb=16;
+  const top=Math.max(1,...bins), nice=(()=>{const p=Math.pow(10,Math.floor(Math.log10(top)));return Math.ceil(top/p)*p})();
+  const bw=(W-pl-pr)/nb, y=v=>pt+(H-pt-pb)*(1-v/nice);
+  const lo=F.price_min, hi=F.price_max??Infinity;
+  let s='';
+  [0,nice/2,nice].forEach(t=>{s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${pl-5}" y="${y(t)+3}" text-anchor="end">${t.toLocaleString()}</text>`});
+  bins.forEach((c,i)=>{const a=i*step,b=i===nb-1?Infinity:(i+1)*step,inR=b>lo&&a<hi;
+    const x=pl+i*bw+1,h=(H-pt-pb)-(y(c)-pt);
+    s+=`<rect class="bar" data-i="${i}" x="${x}" y="${y(c)}" width="${Math.max(1,bw-2)}" height="${Math.max(0,h)}" rx="2" fill="${inR?'var(--accent)':'var(--line)'}"><title>${i===nb-1?`${a.toLocaleString()} 萬以上`:`${a.toLocaleString()}–${(a+step).toLocaleString()} 萬`}：${c.toLocaleString()} 筆</title></rect>`});
+  for(let v=0;v<=maxV;v+=1000){const x=pl+(v/step)*bw;s+=`<text x="${x}" y="${H-3}" text-anchor="${v===0?'start':'middle'}">${v===0?'0':v/1000+'千'}</text>`}
+  s+=`<text x="${W-pr}" y="${H-3}" text-anchor="end">萬</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+  svg.querySelectorAll('.bar').forEach(r=>r.onclick=()=>{const i=+r.dataset.i;F.price_min=i*step;F.price_max=i===nb-1?null:(i+1)*step;syncPrice();refresh()});
+  const sorted=[...vals].sort((a,b)=>a-b);const med=sorted.length?sorted[sorted.length>>1]:0;
+  $('histo-meta').textContent=`${vals.length.toLocaleString()} 筆 ・ 中位數 ${Math.round(med).toLocaleString()} 萬`;
+}
+
+/* ---- building sheet ---- */
+let sheetForm=null; // 'photo' | 'link' | null
+function openSheet(key){selectedKey=key;sheetForm=null;renderSheet();pushMap();$('filters').classList.remove('open')}
+function closeSheet(){selectedKey=null;$('sheet').hidden=true;pushMap()}
+function renderSheet(){
+  const el=$('sheet');if(!selectedKey){el.hidden=true;return}
+  const r=server.building(selectedKey,F);if(r.status!==200){el.hidden=true;return}
+  const b=r.body, me=server.me(), priv=me.is_admin&&me.mode==='private';
+  const txs=b.transactions, m=txs.filter(t=>t.matches_filter);
+  const prices=m.map(t=>F.include_parking?t.total_price:t.price_ex_parking).sort((a,c)=>a-c);
+  const med=prices.length?prices[prices.length>>1]:null;
+  const age=b.completed_date.slice(0,4);
+  const presale=b.project_name;
+  let media='';
+  const photos=b.photos||[]; // 公開模式時後端根本不回傳這個欄位
+  if(priv&&photos.length){
+    media+=`<div class="carousel" id="car" tabindex="0" aria-label="照片">${photos.map((p,i)=>{
+      const ph=PHOTO_BY_ID.get(p.id); // 模擬 GET /api/admin/photos/{id}
+      const resp=server.photo(p.id);
+      const inner=resp.status===200&&ph.src?`<img src="${esc(ph.src)}" alt="">`:`<div class="ph" style="background:linear-gradient(135deg,hsl(${ph.hue} 35% 42%),hsl(${(ph.hue+40)%360} 40% 28%))">示意照片 #${p.id}</div>`;
+      return `<figure class="slide" style="margin:0">${inner}<span class="scope">${p.scope==='same_unit'?'本戶':'同社區其他物件'}</span>${p.source_url?`<a class="src" href="${esc(p.source_url)}" target="_blank" rel="noopener">來源 ↗</a>`:''}</figure>`}).join('')}</div>
+      <div class="car-nav"><button class="btn small" id="car-prev" aria-label="上一張">‹</button><span id="car-pos">1 / ${photos.length}</span><span class="row"><button class="btn small" id="car-del">刪除這張</button><button class="btn small" id="car-next" aria-label="下一張">›</button></span></div>`;
+  }
+  if(b.listing_links.length){
+    media+=b.listing_links.map(l=>`<a class="linkbtn" href="${esc(l.url)}" target="_blank" rel="noopener"><span>${l.scope==='same_unit'?'本戶':'同社區'}物件${l.matched_by==='auto'?' <span class="pill">自動比對，可能不準</span>':''}</span><span class="go">到 591 看 ↗</span></a>`).join('');
+  }
+  if(!media)media=`<div class="empty">暫無照片</div>`;
+  if(priv){
+    media+=`<div class="adminrow"><button class="btn small" id="add-photo">＋ 新增照片</button><button class="btn small" id="add-link">＋ 新增連結</button></div>`;
+    if(sheetForm==='photo')media+=`<form class="adminform" id="f-photo"><strong>新增照片（手動）</strong>
+      <div class="row"><label><input type="radio" name="ps" value="same_unit" checked> 本戶</label><label><input type="radio" name="ps" value="same_community"> 同社區其他物件</label></div>
+      <input type="file" id="ph-file" accept="image/*" class="inp"><input class="inp" id="ph-url" placeholder="或貼上圖片網址 https://…">
+      <input class="inp" id="ph-src" placeholder="來源頁網址（選填）"><div class="row" style="justify-content:flex-end"><button type="button" class="btn small ghost" id="f-cancel">取消</button><button class="btn small primary">加入</button></div></form>`;
+    if(sheetForm==='link')media+=`<form class="adminform" id="f-link"><strong>新增 591 連結</strong>
+      <input class="inp" id="lk-url" placeholder="https://sale.591.com.tw/home/house/detail/…" required>
+      <div class="row"><label><input type="radio" name="ls" value="same_unit" checked> 本戶</label><label><input type="radio" name="ls" value="same_community"> 同社區</label></div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn small ghost" id="f-cancel">取消</button><button class="btn small primary">加入</button></div></form>`;
+  }
+  const rows=txs.map(t=>`<tr class="${t.matches_filter?'':'dim'}"><td>${t.tx_date}</td><td>${t.floor.replace('層','F')}/${t.total_floors}F</td><td>${t.area_ex_parking_ping.toFixed(1)}</td><td>${t.rooms}房${t.halls}廳${t.baths}衛</td>
+    <td>${wan(t.total_price)}</td><td>${wan(t.price_ex_parking)}</td><td>${(t.unit_price_ping/1e4).toFixed(1)}</td><td class="sp">${t.is_special?`<span class="sp-badge" title="${esc(t.note)}">特殊</span>`:''}${t.tx_type==='預售屋'?' <span class="tag">預售</span>':''}</td></tr>`).join('');
+  const apiJson=JSON.stringify({...b,transactions:[...b.transactions.slice(0,1),`…另 ${Math.max(0,b.transactions.length-1)} 筆`]},null,2);
+  const leak=/photo/i.test(JSON.stringify(b));
+  el.innerHTML=`<div class="sheet-head"><div style="flex:1;min-width:0"><h2>${presale?esc(presale)+'　':''}${esc(b.address_range.replace(/^(台北市|新北市)/,''))}</h2>
+      <div class="meta"><span class="tag">${b.city}</span><span class="tag">${b.building_type}</span><span class="tag">${b.total_floors} 層</span><span class="tag">${presale?'預售屋・預計 '+age+' 完工':age+' 年完工'}</span></div></div>
+      <button class="btn ghost" id="sheet-close" aria-label="關閉">✕</button></div>
+    <div class="sheet-body">
+      <div class="kpis"><div class="kpi"><div class="k">符合篩選</div><div class="v">${m.length} / ${txs.length} 筆</div></div>
+        <div class="kpi"><div class="k">${F.include_parking?'總價':'扣車位總價'}中位數</div><div class="v">${med?wan(med)+' 萬':'—'}</div></div>
+        <div class="kpi"><div class="k">最近成交</div><div class="v">${txs[0].tx_date.slice(0,7)}</div></div></div>
+      <div class="media">${media}</div>
+      <div><div class="sec-title"><span>成交紀錄（淡色＝不符目前篩選）</span><span>價格單位：萬</span></div>
+        <div class="tblwrap" style="margin-top:6px"><table class="tx"><thead><tr><th>日期</th><th>樓層</th><th>坪數</th><th>格局</th><th>總價</th><th>扣車位</th><th>每坪</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <details class="api"><summary>GET /api/buildings/{key} 回應預覽　${priv?'<span class="pill priv">含 photos</span>':leak?'<span class="pill">⚠ 出現照片欄位</span>':'<span class="pill ok">無照片欄位</span>'}</summary><pre>${esc(apiJson)}</pre></details>
+    </div>`;
+  el.hidden=false;
+  $('sheet-close').onclick=closeSheet;
+  const car=$('car');
+  if(car){
+    const go=d=>{const w=car.clientWidth;const i=Math.round(car.scrollLeft/w);car.scrollTo({left:(i+d)*w,behavior:'smooth'})};
+    $('car-prev').onclick=()=>go(-1);$('car-next').onclick=()=>go(1);
+    car.onkeydown=e=>{if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)};
+    car.onscroll=()=>{$('car-pos').textContent=`${Math.round(car.scrollLeft/car.clientWidth)+1} / ${photos.length}`};
+    $('car-del').onclick=()=>{const i=Math.round(car.scrollLeft/car.clientWidth);server.deletePhoto(photos[i].id);renderSheet();refresh(true)};
+  }
+  if(priv){
+    $('add-photo').onclick=()=>{sheetForm=sheetForm==='photo'?null:'photo';renderSheet()};
+    $('add-link').onclick=()=>{sheetForm=sheetForm==='link'?null:'link';renderSheet()};
+    const fc=$('f-cancel');if(fc)fc.onclick=()=>{sheetForm=null;renderSheet()};
+    const fp=$('f-photo');if(fp)fp.onsubmit=e=>{e.preventDefault();
+      const file=$('ph-file').files[0],url=$('ph-url').value.trim();
+      const scope=fp.querySelector('input[name=ps]:checked').value;
+      const src=file?URL.createObjectURL(file):(url||null);
+      server.addPhoto(selectedKey,{scope,src,source_url:$('ph-src').value.trim()||url||null});sheetForm=null;renderSheet();refresh(true)};
+    const fl=$('f-link');if(fl)fl.onsubmit=e=>{e.preventDefault();
+      server.addLink(selectedKey,{url:$('lk-url').value.trim(),scope:fl.querySelector('input[name=ls]:checked').value});sheetForm=null;renderSheet();refresh(true)};
+  }
+}
+
+/* ---- refresh ---- */
+let raf=0;
+function refresh(keepSheet){
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(()=>{
+    lastBuildings=server.buildings(F);
+    renderStats();renderLegend();renderHisto();pushMap();
+    if(selectedKey&&!keepSheet)renderSheet();
+  });
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('login-scrim').hidden)$('login-scrim').hidden=true;else closeSheet()}});
+window.addEventListener('resize',()=>renderHisto());
+
+buildFilterUI();renderAuth();syncAll();initMap();refresh();
+</script>
