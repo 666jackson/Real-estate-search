@@ -31,3 +31,24 @@ def test_zone_filter_param_limits():
     from app.main import app
     with TestClient(app) as c:
         assert c.get("/api/buildings", params={"zone": ["x"] * 61}).status_code == 422
+
+
+def test_zones_have_map_geometry():
+    from app.main import app
+    with TestClient(app) as c:
+        r = c.get("/api/zones", params={"district": ["大安區"], "price_min": 1000, "price_max": 3000}).json()
+    for z in r["zones"]:
+        w, s, e, n = z["bbox"]
+        assert w < z["lng"] < e and s < z["lat"] < n
+        assert 121.5 < z["lng"] < 121.6 and 24.99 < z["lat"] < 25.05      # inside Da'an
+        assert z["district"] == "大安區"
+        assert z["median_wan"] is None or 1000 <= z["median_wan"] <= 3000
+
+
+def test_same_road_name_split_by_district():
+    from app.main import app
+    with TestClient(app) as c:
+        r = c.get("/api/zones", params={"district": ["板橋區", "永和區"]}).json()
+    zz = [z for z in r["zones"] if z["zone"] == "中正路一帶"]
+    assert {z["district"] for z in zz} == {"板橋區", "永和區"}
+    assert sum(z["count"] for z in r["zones"]) == r["tx_count"]
