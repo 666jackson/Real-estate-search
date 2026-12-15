@@ -1,0 +1,33 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db import DB_PATH
+
+pytestmark = pytest.mark.skipif(not DB_PATH.exists(), reason="no db")
+
+
+def test_zones_requires_district():
+    from app.main import app
+    with TestClient(app) as c:
+        assert c.get("/api/zones").json() == {"zones": [], "tx_count": 0}
+
+
+def test_zones_daan():
+    from app.main import app
+    with TestClient(app) as c:
+        r = c.get("/api/zones", params={"district": ["大安區"], "zone": ["捷運大安站"]}).json()
+        names = [z["zone"] for z in r["zones"]]
+        assert "捷運大安站" in names and len(names) > 5          # zone filter itself is ignored
+        assert sum(z["count"] for z in r["zones"]) == r["tx_count"]
+        order = {"mrt": 0, "landmark": 1, "facility": 2, "road": 3, "other": 4}
+        ranks = [order[z["type"]] for z in r["zones"]]
+        assert ranks == sorted(ranks)
+        one = c.get("/api/buildings", params={"district": ["大安區"], "zone": ["捷運大安站"]}).json()
+        allb = c.get("/api/buildings", params={"district": ["大安區"]}).json()
+        assert 0 < one["building_count"] < allb["building_count"]
+
+
+def test_zone_filter_param_limits():
+    from app.main import app
+    with TestClient(app) as c:
+        assert c.get("/api/buildings", params={"zone": ["x"] * 61}).status_code == 422

@@ -26,10 +26,14 @@ class TxIndex:
     def __init__(self, con: sqlite3.Connection):
         rows = con.execute(
             "SELECT bid, price_ex_parking, total_price, tx_date, city, district, area_ex_parking_ping, rooms, "
+            "age_years, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking, "
+            "z.zone FROM transactions t LEFT JOIN building_zones z USING (building_key) WHERE lat IS NOT NULL"
+        ).fetchall() if _has_table(con, "building_zones") else [r + (None,) for r in con.execute(
+            "SELECT bid, price_ex_parking, total_price, tx_date, city, district, area_ex_parking_ping, rooms, "
             "age_years, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking "
-            "FROM transactions WHERE lat IS NOT NULL").fetchall()
+            "FROM transactions WHERE lat IS NOT NULL")]
         n = len(rows)
-        cols = list(zip(*rows)) if n else [[]] * 19
+        cols = list(zip(*rows)) if n else [[]] * 20
         self.bid = np.fromiter(cols[0], np.int32, n)
         self.price_ex = np.array([NULL_I if v is None else v for v in cols[1]], np.int64)
         self.total = np.array([NULL_I if v is None else v for v in cols[2]], np.int64)
@@ -61,9 +65,12 @@ class TxIndex:
         self.halls = np.array([-1 if v is None else v for v in cols[16]], np.int32)
         self.baths = np.array([-1 if v is None else v for v in cols[17]], np.int32)
         self.parking = np.array([-1 if v is None else v for v in cols[18]], np.int8)
+        self.zone_names = sorted({v for v in cols[19] if v})
+        zmap = {z: i for i, z in enumerate(self.zone_names)}
+        self.zone = np.fromiter((zmap.get(v, -1) for v in cols[19]), np.int32, n)
 
     def mask(self, f: Filters, linked_bids: np.ndarray | None, photo_bids: np.ndarray | None,
-             private: bool, skip_price: bool = False) -> np.ndarray:
+             private: bool, skip_price: bool = False, skip_zone: bool = False) -> np.ndarray:
         m = np.ones(len(self.bid), bool)
         if f.city:
             m &= np.isin(self.city, [self.city_names.index(c) for c in f.city if c in self.city_names])
@@ -117,6 +124,9 @@ class TxIndex:
         if f.bbox:
             w, s, e, nn = map(float, f.bbox.split(","))
             m &= (self.lat >= s) & (self.lat <= nn) & (self.lng >= w) & (self.lng <= e)
+        if f.zone and not skip_zone:
+            zmap = {z: i for i, z in enumerate(self.zone_names)}
+            m &= np.isin(self.zone, [zmap[z] for z in f.zone if z in zmap])
         return m
 
     def aggregate(self, f: Filters, m: np.ndarray):
@@ -132,6 +142,10 @@ class TxIndex:
         med = price[order][starts + (counts - 1) // 2]
         last = np.maximum.reduceat(self.date[order], starts)
         return b[starts], self.lat[order][starts], self.lng[order][starts], counts, med, last
+
+
+def _has_table(con: sqlite3.Connection, name: str) -> bool:
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 
 _lock = threading.Lock()

@@ -19,6 +19,8 @@ CASES = [
     {"city": ["新北市"], "price_max": 800, "bbox": "121.40,24.95,121.50,25.05"},
     {"photo_filter": "has_link"},
     {"photo_filter": "has_photo"},  # 公開模式視為 all
+    {"district": ["大安區"], "zone": ["捷運大安站", "捷運科技大樓站"], "price_min": 1000},
+    {"district": ["板橋區", "永和區"], "zone": ["中正路一帶"]},
 ]
 
 

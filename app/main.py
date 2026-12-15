@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from contextlib import asynccontextmanager
 
-from app import api_admin, api_buildings, api_transactions
+from app import api_admin, api_buildings, api_transactions, api_zones
 from app.auth import current_mode  # noqa: F401  (同時載入 .env)
 from app.db import DB_PATH, connect
 from app.fastindex import get_index
@@ -30,6 +30,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=1)  # 等級
 app.include_router(api_transactions.router)
 app.include_router(api_buildings.router)
 app.include_router(api_admin.router)
+app.include_router(api_zones.router)
 
 
 @app.get("/api/config")

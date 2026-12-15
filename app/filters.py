@@ -34,12 +34,13 @@ class Filters:
     halls: list[int] = field(default_factory=list)   # 可複選；2 = 2 廳以上
     baths: list[int] = field(default_factory=list)   # 可複選；3 = 3 衛以上
     parking: str = "any"                 # any / yes / no
+    zone: list[str] = field(default_factory=list)    # neighbourhood zones (building_zones.zone), multi
 
     @property
     def price_col(self) -> str:
         return "t.total_price" if self.include_parking else "t.price_ex_parking"
 
-    def where(self, *, skip_price: bool = False, private: bool = False) -> tuple[str, list]:
+    def where(self, *, skip_price: bool = False, private: bool = False, skip_zone: bool = False) -> tuple[str, list]:
         """回傳 (WHERE 子句, 參數)。表別名固定為 t（transactions）。"""
         w, p = ["t.lat IS NOT NULL"], []
 
@@ -113,6 +114,9 @@ class Filters:
         if self.bbox:
             west, south, east, north = map(float, self.bbox.split(","))
             add("t.lat BETWEEN ? AND ? AND t.lng BETWEEN ? AND ?", south, north, west, east)
+        if self.zone and not skip_zone:
+            add(f"t.building_key IN (SELECT building_key FROM building_zones WHERE zone IN ({','.join('?' * len(self.zone))}))",
+                *self.zone)
         return " AND ".join(w), p
 
 
@@ -145,6 +149,7 @@ def get_filters(
     halls: list[int] = Query(default=[]),
     baths: list[int] = Query(default=[]),
     parking: str = Query(default="any", pattern="^(any|yes|no)$"),
+    zone: list[str] = Query(default=[], max_length=60),
 ) -> Filters:
     for name, vals, hi in (("rooms", rooms, 4), ("halls", halls, 2), ("baths", baths, 3)):
         if any(v < 0 or v > hi for v in vals):
@@ -152,4 +157,5 @@ def get_filters(
             raise HTTPException(422, f"{name} 只能是 0–{hi}（{hi} 代表 {hi} 以上）")
     return Filters(city, district, price_min, price_max, include_parking, area_min, area_max, rooms, age_max,
                    _month(date_from), _month(date_to), [b for b in building_type if b], tx_type, include_special,
-                   include_cancelled, photo_filter, bbox, unit_min, unit_max, halls, baths, parking)
+                   include_cancelled, photo_filter, bbox, unit_min, unit_max, halls, baths, parking,
+                   [z for z in zone if z][:50])

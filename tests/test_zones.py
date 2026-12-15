@@ -3,7 +3,7 @@ import sqlite3
 import numpy as np
 import pytest
 
-from etl.zones import DB, MRT_RADIUS_M, SRC, haversine_m, load_mrt_stations, nearest
+from etl.zones import DB, MRT_RADIUS_M, SRC, haversine_m, load_mrt_stations, nearest, road_zone, split_city_district
 
 
 def test_haversine_known_distance():
@@ -36,3 +36,14 @@ def test_building_zones_within_radius():
     except sqlite3.OperationalError:
         pytest.skip("building_zones not built")
     assert n > 50000 and mx <= MRT_RADIUS_M
+
+
+def test_split_city_district():
+    assert split_city_district("[234]新北市永和區福和路125巷20號") == ("新北市", "永和區", "福和路125巷20號")
+    assert split_city_district("臺北市大同區鄭州路１４５號（代表）") == ("台北市", "大同區", "鄭州路145號")
+    assert split_city_district("桃園市中壢區中正路1號") is None
+
+
+def test_road_zone_strips_section():
+    assert road_zone("台北市", "大安區", "臺北市大安區忠孝東路四段181~210號") == "忠孝東路一帶"
+    assert road_zone("新北市", "板橋區", "") is None
