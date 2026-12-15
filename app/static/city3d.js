@@ -56,6 +56,7 @@ class CityView {
     this.tiles=new Map();
     this.pendingRoots=new Set();
     this.features=new WeakMap();
+    this.heights=new Map();
     this.total=0;
     this.matched=0;
     this.closed=false;
@@ -89,6 +90,7 @@ class CityView {
       viewer.scene.globe.preloadAncestors=false;
       viewer.scene.globe.preloadSiblings=false;
       viewer.scene.screenSpaceCameraController.minimumZoomDistance=40;
+      viewer.scene.postRender.addEventListener(()=>placeLabels());
       viewer.scene.renderError.addEventListener(()=>queueMicrotask(()=>this.fail('3D 畫面中斷，請重試。')));
       imagery.errorEvent.addEventListener(()=>this.message('國土測繪中心底圖部分載入失敗。',true));
       this.neutral=Cesium.Color.fromCssColorString('#d7dce2').withAlpha(this.google ? .18 : .55);
@@ -189,6 +191,10 @@ class CityView {
     for(const item of entries){
       item.row=this.nearest?.(item.e,item.n);
       if(item.row)this.matched++;
+      if(item.row){ // tallest matched NLSC volume per building, so its price label sits on the roof
+        const h=Number(item.feature.getProperty('BUILD_H'));
+        if(h>(this.heights.get(item.row[0])||0))this.heights.set(item.row[0],h);
+      }
       item.color=item.row?this.colors.get(colorFor(item.row[4])):this.neutral;
       item.feature.color=item.color;
     }
@@ -199,6 +205,7 @@ class CityView {
     this.updating=false;
     this.clearHover();
     this.nearest=priceGrid(rows);
+    this.heights.clear();
     this.matched=0;
     for(const entries of this.tiles.values())this.paint(entries);
     this.viewer?.scene.requestRender();
@@ -238,6 +245,26 @@ class CityView {
       if(initial)camera.setView(view(this.height*1.65));
       camera.flyTo({...view(this.height),duration:.85});
     }
+  }
+
+  // Screen position of a point (lng, lat, metres above ground) inside the 3D canvas, or null if off-screen/behind.
+  project(lng,lat,h){
+    if(!this.viewer||this.closed)return null;
+    const scene=this.viewer.scene,T=Cesium.SceneTransforms;
+    const world=Cesium.Cartesian3.fromDegrees(lng,lat,h);
+    const cam=scene.camera;
+    const toPoint=Cesium.Cartesian3.subtract(world,cam.positionWC,new Cesium.Cartesian3());
+    if(Cesium.Cartesian3.dot(toPoint,cam.directionWC)<=0)return null;
+    return (T.worldToWindowCoordinates||T.wgs84ToWindowCoordinates)(scene,world)??null;
+  }
+
+  heightOf(bid){return (this.heights.get(bid)||30)+4}
+
+  // Fly so the whole [w,s,e,n] box is in view at the usual 45° pitch.
+  flyBox(b){
+    const span=Math.max((b[2]-b[0])*101000,(b[3]-b[1])*111000);
+    this.height=Math.max(260,Math.min(9000,span*.95));
+    this.fly([(b[0]+b[2])/2,(b[1]+b[3])/2]);
   }
 
   zoom(direction){
@@ -294,7 +321,7 @@ class CityView {
       });
     },types.MOUSE_MOVE);
     camera.moveStart.addEventListener(()=>{this.moving=true;this.clearHover()});
-    camera.moveEnd.addEventListener(()=>{this.moving=false});
+    camera.moveEnd.addEventListener(()=>{this.moving=false;declutter()});
     canvas.onpointerleave=()=>{
       cancelAnimationFrame(this.pendingFrame);
       this.pendingFrame=0;

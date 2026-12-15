@@ -94,6 +94,8 @@
       <div class="plot">
         <div id="map"></div>
         <div id="city" hidden></div>
+        <div id="labels"></div>
+        <nav id="crumbs" aria-label="地圖層級"></nav>
         <div class="map-info">
           <button class="mob-only" id="mobile-price" aria-controls="side" aria-label="調整總價預算"></button>
           <div class="status busy" id="status" role="status"><span class="dot"></span><span class="faint">載入中…</span></div>
@@ -609,7 +611,7 @@ function initMap(){
           'circle-stroke-color':['case',hover,'#171714','#ffffff']}},
         {id:'b-sel',type:'circle',source:'b',filter:['==',['get','bid'],-1],paint:{
           'circle-radius':dotRadius(3),'circle-color':'rgba(0,0,0,0)','circle-stroke-width':3,'circle-stroke-color':'#171714'}}]}});
-  map.on('load',()=>{mapReady=true;pushMap();if(!city&&F.district.length)zoomToDistricts()});
+  map.on('load',()=>{mapReady=true;pushMap();declutter();if(!city&&F.district.length)zoomToDistricts()});
   const canvas=map.getCanvas();
   canvas.setAttribute('aria-label','2D 地圖，方向鍵移動，Enter 開啟中央附近的建物明細');
   canvas.addEventListener('keydown',event=>{
@@ -635,6 +637,13 @@ function initMap(){
     const tw=tip.offsetWidth,th=tip.offsetHeight;
     tip.style.left=Math.max(4,x+tw+18<w?x+14:x-tw-14)+'px';
     tip.style.top=Math.max(4,Math.min(y-th/2,h-th-28))+'px';
+  });
+  map.on('move',placeLabels);
+  map.on('resize',declutter);
+  map.on('moveend',declutter);
+  map.on('zoomend',()=>{ // zooming well out of a zone steps back to its district
+    if(drill.flying||drillLevel()!==2||map.getZoom()>=13)return;
+    F.zone=[];drill.level=1;changed();
   });
   map.on('mouseout',clearHover);
   map.on('movestart',clearHover);
@@ -679,7 +688,7 @@ function zoomToDistricts(){
   const bs=F.district.map(d=>META.district_bbox?.[d]).filter(Boolean);
   if(!bs.length){$('zhome').click();return}
   const w=Math.min(...bs.map(b=>b[0])),s=Math.min(...bs.map(b=>b[1])),e=Math.max(...bs.map(b=>b[2])),n=Math.max(...bs.map(b=>b[3]));
-  if(city){city.fly([(w+e)/2,(s+n)/2]);return}
+  if(city){city.flyBox([w,s,e,n]);return}
   if(!map)return;
   const inset=Math.min(48,$('map').clientWidth*.1,$('map').clientHeight*.1);
   map.fitBounds([[w,s],[e,n]],{padding:inset,maxZoom:15,duration:travel(650)});
@@ -692,6 +701,7 @@ function pushMap(){
   markSelection();
 }
 function markSelection(){
+  markLabelSelection();
   if(!mapReady)return;
   map.setFilter('b-sel',['==',['get','bid'],selected??-1]);
 }
@@ -700,6 +710,151 @@ function renderLegend(){
     <div class="ramp">${RAMP.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
     <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${b>=1000?(b/1000)+'千':fmt(b)}</span>`).join('')}</div>
     <div class="note">${city?'<i></i>灰色未配對 · 取 40 公尺內最近成交建物':'<i></i><i></i>圓越大，成交筆數越多'}</div>`;
+}
+
+/* =================== map drill-down: 全區 → 行政區 → 生活圈 → 建物 ===================
+   One HTML label layer over the map. 2D projects with MapLibre, 3D with Cesium (city.project).
+   Level 0: district name chips. Level 1: zone labels (name, median price, count).
+   Level 2: price pills on each building of the chosen zone(s); click opens the sheet. */
+const ZONE_BADGE={mrt:'捷',landmark:'景',facility:'設',road:'路',other:'區'};
+const MAX_BLD_LABELS=300;
+const drill={items:[],level:-1,zoneKey:'',zones:null,flying:false,seq:0};
+const drillLevel=()=>!F.district.length?0:!F.zone.length?1:2;
+function bboxUnion(bs){
+  return [Math.min(...bs.map(b=>b[0])),Math.min(...bs.map(b=>b[1])),Math.max(...bs.map(b=>b[2])),Math.max(...bs.map(b=>b[3]))];
+}
+function flyBox(b){
+  if(!b)return;
+  drill.flying=true;
+  if(city){city.flyBox(b);setTimeout(()=>{drill.flying=false},1200);return}
+  if(!map)return;
+  const inset=Math.min(56,$('map').clientWidth*.12,$('map').clientHeight*.12);
+  map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:inset,maxZoom:17,duration:travel(800)});
+  map.once('moveend',()=>{drill.flying=false;declutter()});
+}
+function projectLabel(it){
+  if(city)return city.project(it.lng,it.lat,it.bid!=null?city.heightOf(it.bid):60);
+  if(!mapReady)return null;
+  return map.project([it.lng,it.lat]);
+}
+function placeLabels(){
+  const W=$('labels').clientWidth,H=$('labels').clientHeight;
+  for(const it of drill.items){
+    const p=projectLabel(it);
+    it.p=p&&p.x>-200&&p.y>-100&&p.x<W+200&&p.y<H+200?p:null;
+    if(!it.p){it.el.classList.add('off');continue}
+    it.el.style.transform=`translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,calc(-100% - 8px))`;
+  }
+}
+function declutter(){
+  placeLabels();
+  const W=$('labels').clientWidth,H=$('labels').clientHeight,base=$('labels').getBoundingClientRect();
+  // map chrome (status, breadcrumbs, zoom buttons, legend) is off-limits for labels
+  const taken=['crumbs','status','legend'].map(id=>$(id)).concat([document.querySelector('.mapctl')])
+    .filter(el=>el&&el.offsetParent).map(el=>{const r=el.getBoundingClientRect();return [r.left-base.left-4,r.top-base.top-4,r.right-base.left+4,r.bottom-base.top+4]});
+  for(const it of drill.items){ // items are pre-sorted by priority
+    if(!it.p){it.el.classList.add('off');continue}
+    it.w??=it.el.offsetWidth;it.h??=it.el.offsetHeight;
+    const r=[it.p.x-it.w/2-3,it.p.y-it.h-11,it.p.x+it.w/2+3,it.p.y-5];
+    const out=r[2]<0||r[0]>W||r[3]<0||r[1]>H;
+    const hit=out||taken.some(t=>r[0]<t[2]&&r[2]>t[0]&&r[1]<t[3]&&r[3]>t[1]);
+    it.el.classList.toggle('off',hit&&!it.el.classList.contains('sel'));
+    if(!hit)taken.push(r);
+  }
+}
+function setLabels(items){
+  const layer=$('labels');
+  layer.replaceChildren();
+  items.sort((a,b)=>b.pri-a.pri);
+  for(const it of items){
+    const el=document.createElement('button');
+    el.type='button';el.className='lbl off '+it.cls;el.innerHTML=it.html;el.title=it.title||'';
+    el.setAttribute('aria-label',it.aria);
+    el.onclick=e=>{e.stopPropagation();it.go()};
+    it.el=el;layer.append(el);
+  }
+  drill.items=items;
+  requestAnimationFrame(declutter);
+}
+function renderCrumbs(){
+  const c=$('crumbs'),lv=drillLevel();
+  if(lv===0){c.innerHTML='<span class="hint">點選地圖上的行政區，逐層查看生活圈與各棟總價</span>';return}
+  const ds=F.district.map(d=>d.replace(/區$/,'')),dl=ds.length>2?`${ds.slice(0,2).join('、')} 等 ${ds.length} 區`:ds.join('、');
+  const zl=F.zone.length>1?`${F.zone[0]} 等 ${F.zone.length} 個生活圈`:F.zone[0];
+  const sep='<span class="sep" aria-hidden="true">›</span>';
+  c.innerHTML=`<button type="button" data-go="0">全部</button>${sep}`+
+    (lv===1?`<span aria-current="page">${esc(dl)}</span>`:`<button type="button" data-go="1">${esc(dl)}</button>${sep}<span aria-current="page">${esc(zl)}</span>`);
+}
+$('crumbs').onclick=e=>{
+  const go=e.target.closest('[data-go]')?.dataset.go;
+  if(go==null)return;
+  closePop();if(selected!=null)closeSheet();
+  if(go==='0'){F.district=[];F.zone=[];changed();zoomToDistricts()}
+  else{F.zone=[];changed();zoomToDistricts()}
+};
+function districtItems(){
+  const out=[];
+  for(const c of F.city)for(const d of META.districts[c]||[]){
+    const b=META.district_bbox?.[d];if(!b)continue;
+    out.push({lng:(b[0]+b[2])/2,lat:(b[1]+b[3])/2,pri:(b[2]-b[0])*(b[3]-b[1]),cls:'dist',
+      html:esc(d.replace(/區$/,'')),aria:`${d}，點選查看生活圈`,
+      go:()=>{F.district=[d];F.zone=[];changed();zoomToDistricts()}});
+  }
+  return out;
+}
+function zoneItems(zones){
+  const basis=F.include_parking?'含車位':'扣車位';
+  return zones.map(z=>({lng:z.lng,lat:z.lat,pri:z.count,cls:'zone t-'+z.type,
+    html:`<i>${ZONE_BADGE[z.type]||'區'}</i><div><b>${esc(z.zone)}</b><span>${z.median_wan==null?'—':`<em>${fmt(z.median_wan)}</em> 萬`} · ${fmt(z.count)} 筆</span></div>`,
+    title:`${z.district} · ${basis}總價中位數`,
+    aria:`${z.zone}，${basis}總價中位數 ${fmt(z.median_wan)} 萬，${z.count} 筆，點選放大`,
+    go:()=>{
+      closePop();if(selected!=null)closeSheet();
+      F.zone=[z.zone];drill.zoneKey=JSON.stringify([districtKey(),F.zone]);
+      flyBox(z.bbox);changed();
+    }}));
+}
+function buildingItems(rs){
+  return [...rs].sort((a,b)=>b[3]-a[3]).slice(0,MAX_BLD_LABELS).map(r=>({bid:r[0],lat:r[1],lng:r[2],pri:r[3],
+    cls:'bld'+(r[0]===selected?' sel':''),
+    html:`<i style="background:${colorFor(r[4])}"></i>${fmt(r[4])}<small>萬</small>`,
+    title:`${fmt(r[3])} 筆成交 · 最近 ${r[5]||'—'}`,
+    aria:`總價中位數 ${fmt(r[4])} 萬，${r[3]} 筆成交，點選看明細`,
+    go:()=>openSheet(r[0])}));
+}
+async function updateDrill(rs){
+  const seq=++drill.seq,lv=drillLevel(),prev=drill.level;
+  drill.level=lv;
+  renderCrumbs();
+  if(mapReady){ // dots step back while zone labels are up
+    const o=lv===1?.3:1;
+    map.setPaintProperty('b','circle-opacity',o);map.setPaintProperty('b','circle-stroke-opacity',o);
+  }
+  if(lv===0){setLabels(districtItems());return}
+  let zones=null;
+  try{zones=(await getZones()).zones}catch{return}
+  if(seq!==drill.seq)return;
+  drill.zones=zones;
+  if(lv===1){
+    setLabels(zoneItems(zones));
+    drill.zoneKey='';
+    return;
+  }
+  const key=JSON.stringify([districtKey(),F.zone]);
+  if(key!==drill.zoneKey){ // zone chosen from the filter bar: fly to all of its areas
+    drill.zoneKey=key;
+    const bs=zones.filter(z=>F.zone.includes(z.zone)).map(z=>z.bbox);
+    if(bs.length)flyBox(bboxUnion(bs));
+  }
+  if(city){
+    try{rs=(await api('/api/buildings?'+qs())).rows}catch{return}
+    if(seq!==drill.seq)return;
+  }
+  setLabels(buildingItems(rs));
+}
+function clearDrill(){drill.seq++;drill.items=[];$('labels').replaceChildren()}
+function markLabelSelection(){
+  for(const it of drill.items)if(it.bid!=null)it.el.classList.toggle('sel',it.bid===selected);
 }
 
 /* =================== histogram =================== */
@@ -782,6 +937,7 @@ function refresh(){
       if(sig.aborted)return;
       if(city)city.setRows(b.rows);
       else{rows=b.rows;pushMap()}
+      updateDrill(b.rows);
       lastHisto=h;renderHisto(h);
       st.classList.remove('busy');
       st.innerHTML=`<span class="dot"></span><span><b>${fmt(b.tx_count)}</b> 筆</span><span><b>${fmt(b.building_count)}</b> 棟</span><span class="faint">${Math.round(performance.now()-t0)} ms</span>`;
@@ -795,6 +951,7 @@ function refresh(){
       if(sig.aborted)return;
       if(city)city.setRows([]);
       else{rows=[];pushMap()}
+      clearDrill();
       lastHisto=null;
       $('histo-svg').replaceChildren();
       $('histo-meta').textContent='';
