@@ -14,8 +14,8 @@
     <div class="brand"><h1>總價地圖</h1><small>大台北實價登錄</small></div>
     <div class="spacer"></div>
     <div class="seg" role="group" aria-label="地圖模式">
-      <button aria-pressed="true">2D</button>
-      <button disabled title="第三階段：CesiumJS + Google 3D Tiles">3D 城市</button>
+      <button id="mode-2d" aria-pressed="true" aria-controls="map">2D</button>
+      <button id="mode-3d" aria-pressed="false" aria-controls="city" disabled>3D 城市</button>
     </div>
     <button class="btn mob-only" id="btn-side" aria-controls="side" aria-expanded="false">調整預算</button>
     <div class="authbox" id="authbox"></div>
@@ -62,10 +62,18 @@
     <section class="stage">
       <div class="plot">
         <div id="map"></div>
+        <div id="city" hidden></div>
         <div class="map-info">
           <button class="mob-only" id="mobile-price" aria-controls="side" aria-label="調整總價預算"></button>
           <div class="status busy" id="status" role="status"><span class="dot"></span><span class="faint">載入中…</span></div>
           <div id="map-error" hidden role="alert">地圖無法載入 <button class="btn sm">重新整理</button></div>
+          <div id="city-state" hidden>
+            <span role="status" id="city-message"></span>
+            <div id="city-actions" hidden>
+              <button class="btn sm primary" id="city-retry">重試</button>
+              <button class="btn sm" id="city-back">回到 2D</button>
+            </div>
+          </div>
         </div>
         <div class="mapctl">
           <button id="zin" aria-label="放大">＋</button>
@@ -76,6 +84,7 @@
         <a class="credits" href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">底圖 © 內政部國土測繪中心</a>
         <div class="tip" id="tip" hidden></div>
       </div>
+      <div id="city-credits" hidden></div>
       <div class="histo">
         <div class="histo-head">
           <span><strong>總價分布</strong><span id="basis">扣除車位</span></span>
@@ -94,6 +103,7 @@
         門牌坐標：<a href="https://data.gov.tw/dataset/155472" target="_blank" rel="noopener">臺北市民政局</a>、<a href="https://data.gov.tw/dataset/168887" target="_blank" rel="noopener">新北市民政局</a>
         社區名稱：<a href="https://data.gov.tw/dataset/132391" target="_blank" rel="noopener">臺北市建管處</a>、<a href="https://data.gov.tw/dataset/31569" target="_blank" rel="noopener">新北市工務局</a>
         底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>
+        <span id="city-source" hidden>三維建物：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a></span>
         以上依<a href="https://data.gov.tw/license" target="_blank" rel="noopener">政府資料開放授權條款－第1版</a>使用。
         <span>資料來自政府開放資料，可能有誤差；位置為近似定位，僅供參考，不代表政府機關立場。</span>
       </div>
@@ -113,6 +123,7 @@
 </dialog>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="city3d.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -387,7 +398,8 @@ function popMore(pop){
 /* =================== map =================== */
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const HOME={center:[121.515,25.045],zoom:11.2};
-let map=null,mapReady=false;
+const EMAP='https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}';
+let map=null,mapReady=false,city=null;
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const travel=duration=>reduceMotion.matches?0:duration;
 
@@ -425,7 +437,7 @@ function initMap(){
   const hover=['boolean',['feature-state','hover'],false];
   map=new maplibregl.Map({container:'map',attributionControl:false,...HOME,minZoom:9,maxZoom:18,
     style:{version:8,sources:{
-      nlsc:{type:'raster',tiles:['https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}'],tileSize:256,maxzoom:19},
+      nlsc:{type:'raster',tiles:[EMAP],tileSize:256,maxzoom:19},
       b:{type:'geojson',data:{type:'FeatureCollection',features:[]}}},
       layers:[{id:'bg',type:'background',paint:{'background-color':cssVar('--map')}},
         {id:'nlsc',type:'raster',source:'nlsc',paint:DARK?{'raster-brightness-max':.78}:{}},
@@ -463,20 +475,47 @@ function initMap(){
     const hit=buildingAt(e.point,touch);
     if(hit){clearHover();openSheet(hit.properties.bid)}
   });
-  $('zin').onclick=()=>map.zoomIn({duration:travel(260)});
-  $('zout').onclick=()=>map.zoomOut({duration:travel(260)});
-  $('zhome').onclick=()=>map.flyTo({...HOME,duration:travel(650)});
 }
+function switchMap(useCity,retry=false){
+  if(!retry&&useCity===!!city)return;
+  closePop();setDrawer(false);clearHover();
+  if(selected!=null)closeSheet();
+  map?.stop();
+  const center=city?.center()??map?.getCenter().toArray()??HOME.center;
+  city?.destroy();
+  city=null;
+  document.querySelector('.stage').classList.toggle('in-city',useCity);
+  $('mode-2d').setAttribute('aria-pressed',String(!useCity));
+  $('mode-3d').setAttribute('aria-pressed',String(useCity));
+  $('map').inert=useCity;
+  $('city').hidden=$('city-credits').hidden=$('city-source').hidden=!useCity;
+  $('city-state').hidden=true;
+  if(useCity){
+    city=new CityView(center,map?.getZoom()??HOME.zoom);
+    city.start();
+  }else{
+    map?.resize().jumpTo({center});
+  }
+  $(useCity?'mode-3d':'mode-2d').focus({preventScroll:true});
+  renderLegend();refresh();
+}
+$('mode-3d').onclick=()=>switchMap(true);
+$('mode-2d').onclick=$('city-back').onclick=()=>switchMap(false);
+$('city-retry').onclick=()=>switchMap(true,true);
+$('zin').onclick=()=>city?city.zoom(1):map?.zoomIn({duration:travel(260)});
+$('zout').onclick=()=>city?city.zoom(-1):map?.zoomOut({duration:travel(260)});
+$('zhome').onclick=()=>city?city.fly(HOME.center):map?.flyTo({...HOME,duration:travel(650)});
 function zoomToDistricts(){
-  if(!map)return;
   const bs=F.district.map(d=>META.district_bbox?.[d]).filter(Boolean);
-  if(!bs.length){map.flyTo({...HOME,duration:travel(650)});return}
+  if(!bs.length){$('zhome').click();return}
   const w=Math.min(...bs.map(b=>b[0])),s=Math.min(...bs.map(b=>b[1])),e=Math.max(...bs.map(b=>b[2])),n=Math.max(...bs.map(b=>b[3]));
+  if(city){city.fly([(w+e)/2,(s+n)/2]);return}
+  if(!map)return;
   const inset=Math.min(48,$('map').clientWidth*.1,$('map').clientHeight*.1);
   map.fitBounds([[w,s],[e,n]],{padding:inset,maxZoom:15,duration:travel(650)});
 }
 function pushMap(){
-  if(!mapReady)return;
+  if(city||!mapReady)return;
   clearHover();
   map.getSource('b').setData({type:'FeatureCollection',features:rows.map(r=>({type:'Feature',id:r[0],geometry:{type:'Point',coordinates:[r[2],r[1]]},
     properties:{bid:r[0],n:r[3],m:r[4],d:r[5],c:colorFor(r[4])}}))});
@@ -490,7 +529,7 @@ function renderLegend(){
   $('legend').innerHTML=`<div class="ttl">總價中位數 <span>萬 · ${F.include_parking?'含車位':'扣除車位'}</span></div>
     <div class="ramp">${RAMP.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
     <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${fmt(b)}</span>`).join('')}</div>
-    <div class="note"><i></i><i></i>圓越大，成交筆數越多</div>`;
+    <div class="note">${city?'<i></i>灰色未配對 · 取 40 公尺內最近成交建物':'<i></i><i></i>圓越大，成交筆數越多'}</div>`;
 }
 
 /* =================== histogram =================== */
@@ -538,15 +577,36 @@ function renderHisto(h){
 
 /* =================== refresh =================== */
 let ctrl=null,timer=0,lastHisto=null;
+async function getBuildings(q,sig){
+  if(!city)return api('/api/buildings?'+q,sig);
+  // 3D API 不含私人照片資訊。「有照片」的建物清單仍以後端 2D 查詢為準。
+  const [data,allowed]=await Promise.all([
+    api('/api/buildings3d?'+q,sig),
+    PRIV()&&F.photo_filter==='has_photo'?api('/api/buildings?'+q,sig):null
+  ]);
+  if(allowed){
+    const bids=new Set(allowed.rows.map(row=>row[0]));
+    data.rows=data.rows.filter(row=>bids.has(row[0]));
+    data.tx_count=allowed.tx_count;
+    data.building_count=allowed.building_count;
+  }
+  data.tx_count??=data.rows.reduce((sum,row)=>sum+row[3],0);
+  data.building_count??=data.rows.length;
+  return data;
+}
 function refresh(){
-  clearTimeout(timer);
+  clearTimeout(timer);ctrl?.abort();
+  if(city){city.updating=true;city.clearHover()}
   timer=setTimeout(async()=>{
-    ctrl?.abort();ctrl=new AbortController();const sig=ctrl.signal;const q=qs();
+    ctrl=new AbortController();const sig=ctrl.signal;const q=qs();
     const st=$('status');st.classList.add('busy');st.innerHTML='<span class="dot"></span><span class="faint">查詢中…</span>';renderLegend();
     const t0=performance.now();
     try{
-      const [b,h]=await Promise.all([api('/api/buildings?'+q,sig),api('/api/stats/price-histogram?'+q,sig)]);
-      rows=b.rows;lastHisto=h;pushMap();renderHisto(h);
+      const [b,h]=await Promise.all([getBuildings(q,sig),api('/api/stats/price-histogram?'+q,sig)]);
+      if(sig.aborted)return;
+      if(city)city.setRows(b.rows);
+      else{rows=b.rows;pushMap()}
+      lastHisto=h;renderHisto(h);
       st.classList.remove('busy');
       st.innerHTML=`<span class="dot"></span><span><b>${fmt(b.tx_count)}</b> 筆</span><span><b>${fmt(b.building_count)}</b> 棟</span><span class="faint">${Math.round(performance.now()-t0)} ms</span>`;
       updateReadout($('stats'),`<div class="stat"><div class="k">符合成交</div><div class="v">${fmt(b.tx_count)}<small>筆</small></div></div>
@@ -555,7 +615,14 @@ function refresh(){
       if(!b.tx_count)st.innerHTML='<span>沒有符合的成交，請放寬條件</span><button class="btn sm">重設</button>';
       if(!b.tx_count)st.querySelector('button').onclick=()=>$('reset').click();
       if(selected)openSheet(selected,true);
-    }catch(e){if(e.name!=='AbortError'){st.classList.remove('busy');$('stats').innerHTML='<span class="err">無法取得最新成交資料</span>';st.innerHTML='<span class="err">更新失敗，結果未更新</span><button class="btn sm">重試</button>';st.querySelector('button').onclick=refresh}}
+    }catch(e){
+      if(sig.aborted)return;
+      city?.setRows([]);
+      st.classList.remove('busy');
+      $('stats').innerHTML='<span class="err">無法取得最新成交資料</span>';
+      st.innerHTML='<span class="err">更新失敗，請重新查詢</span><button class="btn sm">重試</button>';
+      st.querySelector('button').onclick=refresh;
+    }
   },220);
 }
 
@@ -566,7 +633,7 @@ function closeSheet(){
   selected=null;
   $('sheet').hidden=true;
   markSelection();
-  map?.getCanvas().focus({preventScroll:true});
+  (city?city.viewer?.canvas:map?.getCanvas())?.focus({preventScroll:true});
 }
 async function openSheet(bid,keep){
   if(!keep)closeStreetView();
@@ -720,6 +787,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
   catch(e){$('stats').innerHTML='<span class="err">無法取得成交資料，請重新整理</span>';$('status').classList.remove('busy');$('status').innerHTML='<span class="err">無法連線</span><button class="btn sm">重新整理</button>';$('status').querySelector('button').onclick=()=>location.reload();return}
   $('date-range').textContent=`實價登錄 2012-08 至 ${META.date_max}`;
   renderAuth();renderBar();
+  $('mode-3d').disabled=false;
   try{initMap()}catch{$('map-error').hidden=false}
   refresh();
 })();
