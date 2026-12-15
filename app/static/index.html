@@ -4,24 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>總價地圖 — 大台北實價登錄</title>
-<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/noto-tc-ui.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/wenkai-m.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="bg/taipei-1.webp" as="image" fetchpriority="high">
 <link rel="stylesheet" href="atlas.css">
+<script defer src="scenery.js"></script>
+<script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
 </head>
 <body>
+<div id="scenery" aria-hidden="true">
+  <img src="bg/taipei-1.webp" fetchpriority="high" alt="">
+  <img decoding="async" fetchpriority="low" alt="">
+</div>
 <div class="app" id="app">
   <header class="top">
-    <div class="brand"><h1>總價地圖</h1><small>大台北實價登錄</small></div>
-    <div class="spacer"></div>
-    <div class="seg" role="group" aria-label="地圖模式">
-      <button id="mode-2d" aria-pressed="true" aria-controls="map">2D</button>
-      <button id="mode-3d" aria-pressed="false" aria-controls="city" disabled>3D 城市</button>
+    <div class="brand">
+      <svg class="seal" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="9" fill="#ad3927"/>
+        <g fill="none" stroke="#fff8df" stroke-width="1.65" stroke-linejoin="round">
+          <path d="M5 20 15 10l7 7m-14 0v14h24V18m-12 0v13M5 23h12v8m-5-8v8"/>
+          <path d="M24 26v-4l-2-5h10l-2 5v4m-7-9-1-5h10l-1 5m-7-5V9h6v3m-3-3V5m-6 21h12"/>
+        </g>
+        <circle cx="8" cy="9" r="2.3" fill="#fff8df"/>
+      </svg>
+      <h1>總價地圖</h1><small>大台北實價登錄</small>
     </div>
-    <button class="btn mob-only" id="btn-side" aria-controls="side" aria-expanded="false">調整預算</button>
-    <div class="authbox" id="authbox"></div>
+    <div class="spacer"></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="地圖模式">
+        <button id="mode-2d" aria-pressed="true" aria-controls="map"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>2D</button>
+        <button id="mode-3d" aria-label="3D 城市" aria-pressed="false" aria-controls="city" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10"/></svg>3D<span>城市</span></button>
+      </div>
+      <button class="btn mob-only" id="btn-side" aria-controls="side" aria-expanded="false">調整預算</button>
+      <div class="authbox" id="authbox"></div>
+    </div>
   </header>
   <div class="banner" id="banner" hidden>私人模式 — 目前顯示私人照片，請勿分享畫面</div>
-  <nav class="fbar" id="fbar" aria-label="篩選條件"></nav>
+  <nav class="filters" aria-label="篩選條件">
+    <div class="fbar" id="fbar"></div>
+    <button type="button" class="btn ghost" id="reset" aria-label="重設全部" title="重設全部" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.2 8.2 0 1 1 .5 6M4 4v6h6"/></svg><span>重設全部</span>
+    </button>
+  </nav>
 
   <div class="main">
     <aside class="side" id="side" aria-label="價格條件">
@@ -54,7 +78,13 @@
         </section>
       </div>
       <section class="results">
-        <div class="eyebrow">目前結果</div>
+        <div class="eyebrow">目前結果
+          <svg class="skyline" aria-hidden="true" viewBox="0 0 150 36">
+            <circle cx="105" cy="14" r="9" fill="var(--seal)"/>
+            <path d="M0 34q16-6 31-5l22-9 12 4 15-6 24 12 18-9 11 3 17-9v20H0" fill="currentColor" opacity=".14"/>
+            <path d="M1 35h23v-4h9v-8h9v10h6v-6h10v-5h5v-5h6v16h6V22l-1-4h2l-1-4h2l-1-4h2V7h4v3h2l-1 4h2l-1 4h2l-1 4v11h4v-8h6v6h9v-4h8v-6h6v11h10v-5h6v8h16M80 7V1m-4 22h8m-8 4h8" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+          </svg>
+        </div>
         <div class="stats" id="stats"><span class="hint">載入成交資料中…</span></div>
       </section>
     </aside>
@@ -97,8 +127,18 @@
     </section>
   </div>
   <footer class="side-foot">
-      <div><b>資料出處</b> <span id="date-range"></span></div>
+      <div class="photo-line">
+        <button id="pause-bg" type="button" hidden aria-label="暫停背景輪播" title="暫停背景輪播">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10m6-10v10"/><path d="M6 4l9 6-9 6Z"/></svg>
+        </button>
+        <div id="photo-credit" hidden>
+          <div><b id="place"></b> <span id="author"></span></div>
+          <div><a id="licence" target="_blank" rel="noopener"></a>
+            <a id="commons" target="_blank" rel="noopener">Wikimedia Commons</a></div>
+        </div>
+      </div>
       <div class="sources">
+        <b>資料出處</b> <span id="date-range"></span>
         成交：<a href="https://plvr.land.moi.gov.tw/DownloadOpenData" target="_blank" rel="noopener">內政部實價登錄</a>
         門牌坐標：<a href="https://data.gov.tw/dataset/155472" target="_blank" rel="noopener">臺北市民政局</a>、<a href="https://data.gov.tw/dataset/168887" target="_blank" rel="noopener">新北市民政局</a>
         社區名稱：<a href="https://data.gov.tw/dataset/132391" target="_blank" rel="noopener">臺北市建管處</a>、<a href="https://data.gov.tw/dataset/31569" target="_blank" rel="noopener">新北市工務局</a>
@@ -122,7 +162,6 @@
   </form>
 </dialog>
 
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="city3d.js"></script>
 <script>
 "use strict";
@@ -142,7 +181,7 @@ const CARET='<svg class="caret" viewBox="0 0 16 16" fill="none" stroke="currentC
 
 let META=null, ME={is_admin:false,mode:'public'}, CONFIG={maps_embed_key:null};
 const PRIV=()=>ME.is_admin&&ME.mode==='private';
-const DEFAULTS={city:['台北市','新北市'],district:[],price_min:1000,price_max:3000,include_parking:false,unit_min:null,unit_max:null,
+const DEFAULTS={city:['台北市','新北市'],district:[],zone:[],price_min:1000,price_max:3000,include_parking:false,unit_min:null,unit_max:null,
   area_min:null,area_max:null,rooms:[],halls:[],baths:[],parking:'any',age_max:null,building_type:[],tx_type:null,
   date_from:null,date_to:null,include_special:false,include_cancelled:false,photo_filter:'all'};
 const F=structuredClone(DEFAULTS);
@@ -211,13 +250,15 @@ function syncTrack(prefix,limit){
   fill.style.left=lo/limit*100+'%';
   fill.style.width=(hi-lo)/limit*100+'%';
 }
+// 源樣明體無 tnum，讓數字各佔固定字格，保留逗號與單位的自然寬度。
+const displayPrice=n=>fmt(n).replace(/[0-9]/g,'<i>$&</i>');
 function syncSide(){
   const hi=F.price_max??PMAX;
   $('pmin').value=F.price_min;$('pmax').value=hi;$('pmin-n').value=F.price_min;$('pmax-n').value=F.price_max??'';
   syncTrack('p',PMAX);
   const range=F.price_max==null
-    ? `<span>${fmt(F.price_min)}</span><span class="u">萬以上</span>`
-    : `<span>${fmt(F.price_min)}</span><span class="dash">–</span><span>${fmt(F.price_max)}</span><span class="u">萬</span>`;
+    ? `<span>${displayPrice(F.price_min)}</span><span class="u">萬以上</span>`
+    : `<span>${displayPrice(F.price_min)}</span><span class="dash">–</span><span>${displayPrice(F.price_max)}</span><span class="u">萬</span>`;
   updateReadout($('price-readout'),range);
   $('price-readout').classList.toggle('long',F.price_min>=10000||F.price_max>=10000);
   $('park-note').textContent=F.include_parking?'含車位':'扣除車位';
@@ -242,6 +283,8 @@ const PILLS={
       if(F.district.length===0)return F.city.length===2?'全部行政區':F.city[0];
       return F.district.length<=2?F.district.join('、'):`${F.district[0]} 等 ${F.district.length} 區`},
     on:()=>F.district.length>0||F.city.length<2, wide:true, render:popDistrict},
+  zone:{label:()=>F.zone.length?(F.zone.length===1?F.zone[0]:`生活圈 · ${F.zone.length}`):'生活圈',
+    on:()=>F.zone.length>0,wide:true,render:popZone},
   layout:{label:()=>{const p=[];if(F.rooms.length)p.push(lab(ROOMS,F.rooms)+' 房');if(F.halls.length)p.push(lab(HALLS,F.halls)+' 廳');if(F.baths.length)p.push(lab(BATHS,F.baths)+' 衛');return p.join('／')||'格局'},
     on:()=>F.rooms.length+F.halls.length+F.baths.length>0, render:popLayout},
   area:{label:()=>F.area_min==null&&F.area_max==null?'坪數':`${F.area_min??0}–${F.area_max??'∞'} 坪`, on:()=>F.area_min!=null||F.area_max!=null, render:popArea},
@@ -252,26 +295,32 @@ const PILLS={
   date:{label:()=>F.date_from||F.date_to?`${F.date_from??'2012-08'} – ${F.date_to??'今'}`:'成交期間', on:()=>!!(F.date_from||F.date_to), render:popDate},
   more:{label:()=>{const n=(F.include_special?1:0)+(F.include_cancelled?1:0)+(F.photo_filter!=='all'?1:0);return n?`更多 · ${n}`:'更多'}, on:()=>F.include_special||F.include_cancelled||F.photo_filter!=='all', render:popMore},
 };
-const filterNames={district:'行政區',layout:'格局',area:'坪數',parking:'車位',age:'屋齡',btype:'建物型態',tx:'交易類型',date:'成交期間',more:'更多條件'};
+const filterNames={district:'行政區',zone:'生活圈',layout:'格局',area:'坪數',parking:'車位',age:'屋齡',btype:'建物型態',tx:'交易類型',date:'成交期間',more:'更多條件'};
 function renderBar(){
-  if($('reset')){
-    $('fbar').querySelectorAll('.fpill').forEach(b=>{
-      const item=PILLS[b.dataset.k];
-      b.classList.toggle('on',item.on());
-      b.querySelector('span').textContent=item.label();
-    });
-    if(curPop)positionPop();
-    return;
+  const bar=$('fbar');
+  if(!F.district.length)F.zone=[];
+  if(!bar.childElementCount){
+    const pin='<svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>';
+    bar.innerHTML=Object.keys(PILLS).map(k=>`<button type="button" class="fpill" data-k="${k}" aria-controls="pop" aria-haspopup="dialog" aria-expanded="false">${k==='district'?pin:''}<span></span>${CARET}</button>`).join('');
+    bar.querySelectorAll('.fpill').forEach(b=>b.onclick=()=>togglePop(b.dataset.k));
+    $('reset').disabled=false;
+    $('reset').onclick=()=>{Object.assign(F,structuredClone(DEFAULTS));closePop();syncSide();changed();zoomToDistricts()};
   }
-  const keys=Object.keys(PILLS);
-  $('fbar').innerHTML=keys.map((k,i)=>`${i===1?'<span class="sep"></span>':''}<button type="button" class="fpill${k==='district'?' loc':''}${PILLS[k].on()?' on':''}" data-k="${k}" aria-controls="pop" aria-haspopup="dialog" aria-expanded="${curPop===k}"><span>${esc(PILLS[k].label())}</span>${CARET}</button>`).join('')
-    +`<span class="spacer"></span><button type="button" class="btn ghost sm" id="reset" style="flex:none">重設全部</button>`;
-  $('fbar').querySelectorAll('.fpill').forEach(b=>b.onclick=()=>togglePop(b.dataset.k));
-  $('reset').onclick=()=>{Object.assign(F,structuredClone(DEFAULTS));closePop();syncSide();renderBar();refresh();zoomToDistricts()};
+  bar.querySelectorAll('.fpill').forEach(b=>{
+    const k=b.dataset.k,item=PILLS[k];
+    const label=item.label();
+    b.classList.toggle('on',item.on());
+    b.disabled=k==='zone'&&!F.district.length;
+    b.title=b.disabled?'請先選擇行政區':label;
+    b.setAttribute('aria-label',b.disabled?'生活圈，請先選擇行政區':item.on()?filterNames[k]+'，'+label:label);
+    b.querySelector('span').textContent=label;
+  });
+  if(curPop)positionPop();
 }
 let curPop=null;
 function togglePop(k){
   if(curPop===k){closePop();return}
+  if(k==='zone'&&!F.district.length)return;
   const pop=$('pop');curPop=k;pop.className='pop'+(PILLS[k].wide?' wide':'');pop.innerHTML='';PILLS[k].render(pop);pop.hidden=false;
   pop.setAttribute('aria-label',filterNames[k]);
   pop.scrollTop=0;
@@ -285,7 +334,10 @@ function positionPop(){
   if(!curPop)return;
   const pop=$('pop'),r=$('fbar').querySelector('[data-k="'+curPop+'"]').getBoundingClientRect();
   const view=window.visualViewport, height=view?.height??innerHeight, offset=view?.offsetTop??0;
-  const limit=Math.min(height+offset,document.querySelector('footer').getBoundingClientRect().top);
+  const credits=$('city-credits');
+  const creditTop=document.body.classList.contains('google-city')&&credits.offsetHeight
+    ?credits.getBoundingClientRect().top:Infinity;
+  const limit=Math.min(height+offset,document.querySelector('footer').getBoundingClientRect().top,creditTop);
   const top=Math.max(offset+8,Math.min(r.bottom+8,limit-220));
   pop.style.setProperty('--available',Math.max(80,limit-top-8)+'px');
   pop.style.top=top+'px';
@@ -302,11 +354,12 @@ function closePop(){const pop=$('pop');if(pop.hidden)return;pop.hidden=true;pop.
 document.addEventListener('mousedown',e=>{if(curPop&&!e.target.closest('#pop')&&!e.target.closest('.fpill'))closePop()});
 $('fbar').addEventListener('scroll',positionPop);
 window.addEventListener('resize',positionPop);
+window.addEventListener('scroll',positionPop);
 window.visualViewport?.addEventListener('resize',positionPop);
 window.visualViewport?.addEventListener('scroll',positionPop);
 $('pop').addEventListener('keydown',e=>{
   if(e.key!=='Tab')return;
-  const controls=$('pop').querySelectorAll('button,input');
+  const controls=$('pop').querySelectorAll('button:enabled,input:enabled');
   if(e.target===controls[e.shiftKey?0:controls.length-1]){
     e.preventDefault();
     finishPop();
@@ -351,6 +404,116 @@ function popDistrict(pop){
     F.district=F.district.filter(d=>F.city.some(cc=>META.districts[cc].includes(d)));draw();changed();zoomToDistricts()};
   foot(pop,()=>{F.district=[];F.city=['台北市','新北市'];zoomToDistricts()});
 }
+/* 生活圈的筆數只取決於其他條件。切換行政區要先核對舊選取，調預算則保留零筆的選取。 */
+const zoneGroups={mrt:'捷運',landmark:'地標',facility:'公園／學校／醫院',road:'道路',other:'其他'};
+const districtKey=()=>JSON.stringify([F.city,F.district]);
+const zoneKey=()=>qs({...F,zone:[]});
+let checkedDistricts='',zoneRequest=null;
+const needsZoneCheck=()=>F.zone.length>0&&checkedDistricts!==districtKey();
+function invalidateZones(){
+  if(zoneRequest&&zoneRequest.key!==zoneKey()){
+    zoneRequest.controller.abort();
+    zoneRequest=null;
+  }
+}
+function getZones(){
+  invalidateZones();
+  if(zoneRequest)return zoneRequest.promise;
+  const controller=new AbortController();
+  const request={key:zoneKey(),controller};
+  zoneRequest=request;
+  request.promise=api('/api/zones?'+qs(),controller.signal).then(data=>{
+    if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+    if(needsZoneCheck()){
+      const names=new Set(data.zones.map(z=>z.zone));
+      F.zone=F.zone.filter(name=>names.has(name));
+      renderBar();
+    }
+    checkedDistricts=districtKey();
+    return data;
+  }).catch(error=>{
+    if(zoneRequest===request)zoneRequest=null;
+    throw error;
+  });
+  return request.promise;
+}
+function popZone(pop){
+  const head=document.createElement('div');
+  head.className='zone-head';
+  head.innerHTML=`<input class="dsearch" type="search" placeholder="搜尋站名、地標或道路" aria-label="搜尋生活圈" autocomplete="off">
+    <div class="row-lbl" role="status"><span>正在查詢生活圈…</span><span></span></div>`;
+  const search=head.firstElementChild,[summary,count]=head.lastElementChild.children;
+  const body=document.createElement('div');
+  pop.append(head,body);
+  foot(pop,()=>{F.zone=[]});
+  const expanded=new Set();
+  let data;
+  const normal=s=>s.trim().replaceAll('臺','台').toLocaleLowerCase();
+  function draw(){
+    if(!data)return;
+    const active=document.activeElement;
+    const q=normal(search.value);
+    const matches=data.zones.filter(z=>normal(z.zone).includes(q));
+    const selected=new Set(F.zone);
+    const row=(name,n)=>`<button type="button" data-zone="${esc(name)}" aria-pressed="${selected.has(name)}"><span>${esc(name)}</span><small>${fmt(n)} 筆</small></button>`;
+    const present=new Set(data.zones.map(z=>z.zone));
+    const missing=F.zone.filter(name=>!present.has(name)&&normal(name).includes(q));
+    const blocks=[];
+    if(missing.length)blocks.push(`<section class="grp"><h3>已選取・目前無成交</h3><div class="zgrid">${missing.map(name=>row(name,0)).join('')}</div></section>`);
+    for(const [key,label] of Object.entries(zoneGroups)){
+      const group=matches.filter(z=>z.type===key).sort((a,b)=>b.count-a.count);
+      if(!group.length)continue;
+      const open=expanded.has(key),limit=4;
+      const visible=group.filter((z,i)=>q||open||i<limit||selected.has(z.zone));
+      const more=!q&&group.length>limit?`<button type="button" class="linklike" data-group="${key}" aria-expanded="${open}" aria-controls="zones-${key}">${open?'收合':'全部 '+group.length+' 個'}</button>`:'';
+      blocks.push(`<section class="grp"><div class="row-lbl"><h3>${label}</h3>${more}</div>
+        <div class="zgrid" id="zones-${key}">${visible.map(z=>row(z.zone,z.count)).join('')}</div></section>`);
+    }
+    summary.textContent=q?`找到 ${matches.length+missing.length} 個生活圈`:`不限生活圈 · ${fmt(data.tx_count)} 筆`;
+    count.textContent=F.zone.length===50?'已選滿 50 個':`可複選 · 已選 ${F.zone.length} 個`;
+    body.innerHTML=blocks.join('')||`<div class="hint">${q?'找不到生活圈，請換個關鍵字':'目前沒有符合的生活圈，請放寬條件'}</div>`;
+    for(const attr of ['data-zone','data-group']){
+      if(active?.hasAttribute(attr))body.querySelector('['+attr+'="'+CSS.escape(active.getAttribute(attr))+'"]')?.focus({preventScroll:true});
+    }
+  }
+  search.oninput=()=>{draw();pop.scrollTop=0};
+  body.onclick=e=>{
+    const button=e.target.closest('button');
+    if(!button)return;
+    const {group,zone}=button.dataset;
+    if(group){
+      if(expanded.has(group))expanded.delete(group);else expanded.add(group);
+    }else if(zone){
+      if(F.zone.length>=50&&!F.zone.includes(zone)){
+        count.textContent='最多 50 個，請先取消一個';
+        return;
+      }
+      multiToggle(F.zone,zone);
+      changed();
+    }
+    draw();
+    if(!body.contains(document.activeElement))search.focus();
+  };
+  async function load(){
+    summary.textContent='正在查詢生活圈…';
+    body.replaceChildren();
+    const recheck=needsZoneCheck();
+    try{
+      data=await getZones();
+      if(recheck&&$('status').querySelector('.err'))refresh();
+      if(!head.isConnected)return;
+      draw();
+      if(document.activeElement===document.body)search.focus();
+    }catch(error){
+      if(!head.isConnected||error.name==='AbortError')return;
+      summary.textContent='生活圈載入失敗';
+      body.innerHTML='<button type="button" class="btn">重試</button>';
+      body.firstElementChild.onclick=load;
+    }
+  }
+  load();
+}
+
 function popLayout(pop){
   grp(pop,'房',optRow(ROOMS,v=>F.rooms.includes(+v),v=>multiToggle(F.rooms,+v)),'可複選');
   grp(pop,'廳',optRow(HALLS,v=>F.halls.includes(+v),v=>multiToggle(F.halls,+v)));
@@ -447,7 +610,14 @@ function initMap(){
           'circle-stroke-color':['case',hover,'#171714','#ffffff']}},
         {id:'b-sel',type:'circle',source:'b',filter:['==',['get','bid'],-1],paint:{
           'circle-radius':dotRadius(3),'circle-color':'rgba(0,0,0,0)','circle-stroke-width':3,'circle-stroke-color':'#171714'}}]}});
-  map.on('load',()=>{mapReady=true;pushMap()});
+  map.on('load',()=>{mapReady=true;pushMap();if(!city&&F.district.length)zoomToDistricts()});
+  const canvas=map.getCanvas();
+  canvas.setAttribute('aria-label','2D 地圖，方向鍵移動，Enter 開啟中央附近的建物明細');
+  canvas.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||!mapReady||city)return;
+    const hit=buildingAt({x:canvas.clientWidth/2,y:canvas.clientHeight/2},true);
+    if(hit)openSheet(hit.properties.bid);
+  });
   const tip=$('tip');
   map.on('mousemove',e=>{
     if(!mapReady||map.isMoving()||e.originalEvent.buttons)return;
@@ -490,6 +660,7 @@ function switchMap(useCity,retry=false){
   $('map').inert=useCity;
   $('city').hidden=$('city-credits').hidden=$('city-source').hidden=!useCity;
   $('city-state').hidden=true;
+  document.body.classList.toggle('google-city',useCity&&CONFIG.google_3d_enabled===true);
   if(useCity){
     city=new CityView(center,map?.getZoom()??HOME.zoom);
     city.start();
@@ -596,12 +767,18 @@ async function getBuildings(q,sig){
 }
 function refresh(){
   clearTimeout(timer);ctrl?.abort();
+  invalidateZones();
+  clearHover();
+  if(!F.district.length)checkedDistricts='';
   if(city){city.updating=true;city.clearHover()}
   timer=setTimeout(async()=>{
-    ctrl=new AbortController();const sig=ctrl.signal;const q=qs();
+    ctrl=new AbortController();const sig=ctrl.signal;
     const st=$('status');st.classList.add('busy');st.innerHTML='<span class="dot"></span><span class="faint">查詢中…</span>';renderLegend();
     const t0=performance.now();
     try{
+      if(needsZoneCheck())await getZones();
+      if(sig.aborted)return;
+      const q=qs();
       const [b,h]=await Promise.all([getBuildings(q,sig),api('/api/stats/price-histogram?'+q,sig)]);
       if(sig.aborted)return;
       if(city)city.setRows(b.rows);
@@ -617,10 +794,15 @@ function refresh(){
       if(selected)openSheet(selected,true);
     }catch(e){
       if(sig.aborted)return;
-      city?.setRows([]);
+      if(city)city.setRows([]);
+      else{rows=[];pushMap()}
+      lastHisto=null;
+      $('histo-svg').replaceChildren();
+      $('histo-meta').textContent='';
+      $('bin-info').textContent='查詢失敗，請重試';
       st.classList.remove('busy');
       $('stats').innerHTML='<span class="err">無法取得最新成交資料</span>';
-      st.innerHTML='<span class="err">更新失敗，請重新查詢</span><button class="btn sm">重試</button>';
+      st.innerHTML=`<span class="err">${needsZoneCheck()?'無法確認生活圈':'更新失敗，請重新查詢'}</span><button class="btn sm">重試</button>`;
       st.querySelector('button').onclick=refresh;
     }
   },220);
@@ -632,12 +814,14 @@ function closeSheet(){
   closeStreetView();
   selected=null;
   $('sheet').hidden=true;
+  $('sheet').replaceChildren();
   markSelection();
   (city?city.viewer?.canvas:map?.getCanvas())?.focus({preventScroll:true});
 }
 async function openSheet(bid,keep){
   if(!keep)closeStreetView();
-  selected=bid;markSelection();setDrawer(false);closePop();
+  selected=bid;markSelection();
+  if(!keep){setDrawer(false);closePop()}
   const el=$('sheet');
   function sheetState(failed){
     el.hidden=false;
@@ -646,9 +830,11 @@ async function openSheet(bid,keep){
     if(failed)$('retry-building').onclick=()=>openSheet(bid);
   }
   if(!keep){clearHover();sheetState(false);$('sheet-close').focus({preventScroll:true})}
+  const query=qs(),privateView=PRIV();
+  const current=()=>selected===bid&&query===qs()&&privateView===PRIV();
   let b;
-  try{b=await api(`/api/buildings/${bid}?`+qs())}catch(e){if(selected===bid)sheetState(true);return}
-  if(selected!==bid)return;
+  try{b=await api(`/api/buildings/${bid}?`+query)}catch(e){if(current())sheetState(true);return}
+  if(!current())return;
   const txs=b.transactions,m=txs.filter(t=>t.matches_filter);
   const ps=m.map(t=>F.include_parking?t.total_price:t.price_ex_parking).filter(x=>x!=null).sort((a,c)=>a-c);
   const med=ps.length?ps[(ps.length-1)>>1]:null;
@@ -657,7 +843,7 @@ async function openSheet(bid,keep){
   const geo=(b.geo_source||'').split(':')[1]?.split('_')[0];
   const comp=b.completed_date?b.completed_date.slice(0,4)+' 年完工':(presale?'預售屋':'完工年不詳');
   const title=b.project_name||b.community_name||b.address;
-  const photos=PRIV()&&Array.isArray(b.photos)?b.photos:[];
+  const photos=b.photos??[];
   const SC={same_unit:'本戶',same_community:'同社區其他物件'};
   let media='';
   if(photos.length)media+=`<div class="carousel" id="carousel"><div class="frame"><img id="car-img" alt="私人照片"><button class="nav prev" id="car-prev" aria-label="上一張">‹</button><button class="nav next" id="car-next" aria-label="下一張">›</button></div>
@@ -698,8 +884,8 @@ async function openSheet(bid,keep){
       <button class="btn ghost icon-btn" id="sheet-close" aria-label="關閉">×</button></div>
     <div class="sheet-body">
       <div class="kpis"><div class="kpi"><div class="k">符合篩選</div><div class="v">${m.length}<span class="faint" style="font-weight:500;font-size:13px"> / ${txs.length} 筆</span></div></div>
-        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數</div><div class="v">${med?wan(med):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
-        <div class="kpi"><div class="k">扣除車位單價中位數</div><div class="v">${umed?(umed/1e4).toFixed(1):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬／坪</span></div></div></div>
+        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數 · ${fmt(ps.length)} 筆</div><div class="v">${med!=null?displayPrice(Math.round(med/1e4)):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
+        <div class="kpi"><div class="k">扣除車位單價中位數 · ${fmt(us.length)} 筆</div><div class="v">${umed?(umed/1e4).toFixed(1):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬／坪</span></div></div></div>
       ${ext?`<div><div class="sec-title"><span>外觀與售屋</span></div><div class="stack">${ext}</div></div>`:''}
       <div><div class="sec-title"><span>照片與物件連結</span></div><div class="stack">${media}</div></div>${adminForms}
       <div><div class="sec-title"><span>成交紀錄</span><span>淡色＝不符篩選・價格：萬・單價：萬／坪</span></div>
@@ -771,7 +957,7 @@ function renderAuth(){
     $('btn-logout').onclick=async()=>{ME={is_admin:false,mode:'public'};dropPhotos();applyMode();try{await send('POST','/api/logout')}catch{}}}
   $('banner').hidden=!PRIV();
 }
-function applyMode(){if(!PRIV()&&F.photo_filter==='has_photo')F.photo_filter='all';renderAuth();renderBar();refresh();if(selected)openSheet(selected,true)}
+function applyMode(){if(!PRIV()&&F.photo_filter==='has_photo')F.photo_filter='all';renderAuth();renderBar();refresh();if(selected&&!needsZoneCheck())openSheet(selected,true)}
 $('login-cancel').onclick=()=>$('login-dlg').close();
 $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
   try{ME=await send('POST','/api/login',{username:fd.get('username'),password:fd.get('password')});e.target.reset();$('login-dlg').close();applyMode()}
@@ -781,6 +967,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
 (async()=>{
   buildSide();syncSide();renderLegend();
   new ResizeObserver(()=>map?.resize()).observe($('map'));
+  new ResizeObserver(positionPop).observe($('city-credits'));
   new ResizeObserver(()=>{if(lastHisto)renderHisto(lastHisto)}).observe($('histo-svg'));
   $('map-error').querySelector('button').onclick=()=>location.reload();
   try{[META,ME,CONFIG]=await Promise.all([api('/api/meta'),api('/api/me'),api('/api/config')])}
@@ -788,7 +975,9 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
   $('date-range').textContent=`實價登錄 2012-08 至 ${META.date_max}`;
   renderAuth();renderBar();
   $('mode-3d').disabled=false;
-  try{initMap()}catch{$('map-error').hidden=false}
+  const startMap=()=>{try{initMap()}catch{$('map-error').hidden=false}};
+  if(document.readyState==='complete'||window.maplibregl)startMap();
+  else window.addEventListener('load',startMap,{once:true});
   refresh();
 })();
 </script>
