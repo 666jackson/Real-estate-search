@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>總價地圖 — 大台北實價登錄</title>
-<link rel="preload" href="fonts/wenkai-m.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/notosanstc-vf.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/MonaSans-VF.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="bg/taipei-1.webp" as="image" fetchpriority="high">
 <link rel="stylesheet" href="atlas.css">
 <script defer src="scenery.js"></script>
@@ -78,7 +79,7 @@
         </section>
       </div>
       <section class="results">
-        <div class="eyebrow">目前結果
+        <div class="eyebrow"><span>目前結果</span>
           <svg class="skyline" aria-hidden="true" viewBox="0 0 150 36">
             <circle cx="105" cy="14" r="9" fill="var(--seal)"/>
             <path d="M0 34q16-6 31-5l22-9 12 4 15-6 24 12 18-9 11 3 17-9v20H0" fill="currentColor" opacity=".14"/>
@@ -137,7 +138,7 @@
             <a id="commons" target="_blank" rel="noopener">Wikimedia Commons</a></div>
         </div>
       </div>
-      <div class="sources">
+      <div class="sources"><span class="source-text">
         <b>資料出處</b> <span id="date-range"></span>
         成交：<a href="https://plvr.land.moi.gov.tw/DownloadOpenData" target="_blank" rel="noopener">內政部實價登錄</a>
         門牌坐標：<a href="https://data.gov.tw/dataset/155472" target="_blank" rel="noopener">臺北市民政局</a>、<a href="https://data.gov.tw/dataset/168887" target="_blank" rel="noopener">新北市民政局</a>
@@ -145,7 +146,7 @@
         底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>
         <span id="city-source" hidden>三維建物：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a></span>
         以上依<a href="https://data.gov.tw/license" target="_blank" rel="noopener">政府資料開放授權條款－第1版</a>使用。
-        <span>資料來自政府開放資料，可能有誤差；位置為近似定位，僅供參考，不代表政府機關立場。</span>
+        <span>資料來自政府開放資料，可能有誤差；位置為近似定位，僅供參考，不代表政府機關立場。</span></span>
       </div>
   </footer>
 </div>
@@ -250,15 +251,13 @@ function syncTrack(prefix,limit){
   fill.style.left=lo/limit*100+'%';
   fill.style.width=(hi-lo)/limit*100+'%';
 }
-// 源樣明體無 tnum，讓數字各佔固定字格，保留逗號與單位的自然寬度。
-const displayPrice=n=>fmt(n).replace(/[0-9]/g,'<i>$&</i>');
 function syncSide(){
   const hi=F.price_max??PMAX;
   $('pmin').value=F.price_min;$('pmax').value=hi;$('pmin-n').value=F.price_min;$('pmax-n').value=F.price_max??'';
   syncTrack('p',PMAX);
   const range=F.price_max==null
-    ? `<span>${displayPrice(F.price_min)}</span><span class="u">萬以上</span>`
-    : `<span>${displayPrice(F.price_min)}</span><span class="dash">–</span><span>${displayPrice(F.price_max)}</span><span class="u">萬</span>`;
+    ? `<span>${fmt(F.price_min)}</span><span class="u">萬以上</span>`
+    : `<span>${fmt(F.price_min)}</span><span class="dash">–</span><span>${fmt(F.price_max)}</span><span class="u">萬</span>`;
   updateReadout($('price-readout'),range);
   $('price-readout').classList.toggle('long',F.price_min>=10000||F.price_max>=10000);
   $('park-note').textContent=F.include_parking?'含車位':'扣除車位';
@@ -699,7 +698,7 @@ function markSelection(){
 function renderLegend(){
   $('legend').innerHTML=`<div class="ttl">總價中位數 <span>萬 · ${F.include_parking?'含車位':'扣除車位'}</span></div>
     <div class="ramp">${RAMP.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
-    <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${fmt(b)}</span>`).join('')}</div>
+    <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${b>=1000?(b/1000)+'千':fmt(b)}</span>`).join('')}</div>
     <div class="note">${city?'<i></i>灰色未配對 · 取 40 公尺內最近成交建物':'<i></i><i></i>圓越大，成交筆數越多'}</div>`;
 }
 
@@ -884,7 +883,7 @@ async function openSheet(bid,keep){
       <button class="btn ghost icon-btn" id="sheet-close" aria-label="關閉">×</button></div>
     <div class="sheet-body">
       <div class="kpis"><div class="kpi"><div class="k">符合篩選</div><div class="v">${m.length}<span class="faint" style="font-weight:500;font-size:13px"> / ${txs.length} 筆</span></div></div>
-        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數 · ${fmt(ps.length)} 筆</div><div class="v">${med!=null?displayPrice(Math.round(med/1e4)):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
+        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數 · ${fmt(ps.length)} 筆</div><div class="v">${med!=null?fmt(Math.round(med/1e4)):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
         <div class="kpi"><div class="k">扣除車位單價中位數 · ${fmt(us.length)} 筆</div><div class="v">${umed?(umed/1e4).toFixed(1):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬／坪</span></div></div></div>
       ${ext?`<div><div class="sec-title"><span>外觀與售屋</span></div><div class="stack">${ext}</div></div>`:''}
       <div><div class="sec-title"><span>照片與物件連結</span></div><div class="stack">${media}</div></div>${adminForms}

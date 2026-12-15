@@ -7,11 +7,13 @@ from fontTools import subset
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW, OUT = ROOT / "data/raw/fonts", ROOT / "app/static/fonts"
-FONTS = {  # source file -> output name
-    "GenWanMin2TW-R.otf": "genwanmin-r.woff2", "GenWanMin2TW-M.otf": "genwanmin-m.woff2",
-    "GenWanMin2TW-SB.otf": "genwanmin-sb.woff2", "Iansui-Regular.ttf": "iansui-r.woff2",
-    "LXGWWenKaiTC-Regular.ttf": "wenkai-r.woff2", "LXGWWenKaiTC-Medium.ttf": "wenkai-m.woff2",
+FONTS = {  # source file -> output name (subset + woff2). All OFL; none of these names are Reserved Font Names.
+    "NotoSansTC-VF.ttf": "notosanstc-vf.woff2",           # variable wght 100-900
+    "ChironGoRoundTC-VF.ttf": "chirongoround-vf.woff2",   # variable wght
+    "Geist-VF.ttf": "geist-vf.woff2", "GeistMono-VF.ttf": "geistmono-vf.woff2",
 }
+# Mona Sans declares Reserved Font Name "Mona": shipped byte-for-byte unmodified (no subsetting / conversion).
+COPY_AS_IS = {"MonaSans-VF.ttf": "MonaSans-VF.ttf"}
 chars = set(string.printable) | set("０１２３４５６７８９，。、：；！？「」『』（）《》〈〉…—–・·／～％＋－×÷￥＄€°′″↑↓←→▲▼●○◆◇★☆✓✕")
 for p in OUT.parent.glob("*.*"):
     if p.suffix in (".html", ".js", ".css"):
@@ -32,6 +34,8 @@ for src, dst in FONTS.items():
     s = subset.Subsetter(opts); s.populate(text=text); s.subset(f)
     subset.save_font(f, str(OUT / dst), opts)
     print(f"{dst}: {(OUT / dst).stat().st_size // 1024} KB")
-for lic in ("OFL-GenWanMin.txt", "OFL-Iansui.txt", "OFL-LXGWWenKaiTC.txt"):
+for src, dst in COPY_AS_IS.items():
+    shutil.copy(RAW / src, OUT / dst); print(f"{dst}: copied unmodified")
+for lic in ("OFL-NotoSansTC.txt", "OFL-ChironGoRoundTC.txt", "OFL-Geist.txt", "OFL-MonaSans.txt"):
     shutil.copy(RAW / lic, OUT / lic)
 print(f"{len(text)} chars")
