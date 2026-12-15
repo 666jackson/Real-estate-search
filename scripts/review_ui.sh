@@ -60,6 +60,17 @@ grep -rqiE '<(iframe|img)[^>]+591\.com' app/static && bad "內嵌了 591 內容"
 # 8. 色階
 grep -qE 'RAMP' app/static/index.html && ok "色階 RAMP 存在（換色需附 CVD 驗證）" || bad "找不到 RAMP 色階"
 
+# 9. 3D cost / licence guards
+if grep -rqE 'createWorldTerrain|IonResource|IonImageryProvider|Ion\.defaultAccessToken *= *["'"'"'][A-Za-z0-9]' app/static; then bad "3D：使用了 Cesium ion（可能需帳號／計費）"
+else ok "3D：未使用 Cesium ion"; fi
+if grep -rq 'tile.googleapis.com' app/static; then
+  grep -rq 'google_3d_enabled' app/static && grep -rqE 'showCreditsOnScreen *: *true' app/static \
+    && ok "3D：Google 3D 受 google_3d_enabled 開關控制且顯示出處" || bad "3D：Google 3D 未受開關控制或未設 showCreditsOnScreen:true"
+else ok "3D：未直接呼叫 Google 3D Tiles"; fi
+if grep -rq '3dtiles.nlsc.gov.tw' app/static; then
+  grep -rq '三維建物' app/static && ok "3D：國土測繪中心三維建物出處存在" || bad "3D：缺少「三維建物：內政部國土測繪中心」出處"
+fi
+
 echo "----"
 git diff --stat "$BASE" -- app/static | tail -1
 [ $fail -eq 0 ] && echo "結果：全部通過" || echo "結果：有項目未通過"

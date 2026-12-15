@@ -13,6 +13,7 @@ import numpy as np
 from app.db import get_db
 from app.fastindex import get_index
 from app.links import links_for
+from app.twd97 import to_twd97
 from app.filters import Filters, get_filters
 
 router = APIRouter()
@@ -57,6 +58,25 @@ def buildings(request: Request, f: Filters = Depends(get_filters), con: sqlite3.
         for r in rows:
             r.append(int(r[0] in photo))
     return _json({"fields": fields, "rows": rows, "tx_count": int(counts.sum()), "building_count": len(rows)})
+
+
+FIELDS_3D = ["bid", "e97", "n97", "count", "median_wan"]
+
+
+@router.get("/api/buildings3d")
+def buildings3d(request: Request, f: Filters = Depends(get_filters), con: sqlite3.Connection = Depends(get_db)):
+    """Same aggregation as /api/buildings, but with TWD97 (EPSG:3826) metres so the browser can match
+    NLSC 3D building features (CENT_E_97 / CENT_N_97) to our transactions. No photo data in any mode."""
+    idx = get_index(con)
+    linked = _bid_set(con, "listing_links")
+    agg = idx.aggregate(f, idx.mask(f, np.fromiter(linked, np.int32, len(linked)), np.zeros(0, np.int32), False))
+    if agg is None:
+        return _json({"fields": FIELDS_3D, "rows": [], "tx_count": 0, "building_count": 0})
+    bids, lats, lngs, counts, meds, _ = agg
+    e, n = to_twd97(lats, lngs)
+    rows = [[b, round(x), round(y), c, round(m / 10_000)]
+            for b, x, y, c, m in zip(bids.tolist(), e.tolist(), n.tolist(), counts.tolist(), meds.tolist())]
+    return _json({"fields": FIELDS_3D, "rows": rows, "tx_count": int(counts.sum()), "building_count": len(rows)})
 
 
 def buildings_sql(f: Filters, con: sqlite3.Connection, private: bool = False) -> dict[int, tuple[int, int, str | None]]:

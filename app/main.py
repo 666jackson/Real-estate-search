@@ -37,7 +37,12 @@ def config():
     """前端用的公開設定。Google key 必須是「瀏覽器用、限制 HTTP referrer、只開 Maps Embed API」的 key；
     它本來就會出現在瀏覽器，不是祕密，但絕不可放伺服器端用的 key。"""
     import os
-    return {"maps_embed_key": os.environ.get("GOOGLE_MAPS_EMBED_KEY") or None}
+    key = os.environ.get("GOOGLE_MAPS_EMBED_KEY") or None
+    # Cost guard: Google Photorealistic 3D Tiles is billable. The key is only handed out for 3D when the
+    # admin has set daily quota + budget alert and explicitly turned ENABLE_GOOGLE_3D=1 on in .env.
+    google_3d = os.environ.get("ENABLE_GOOGLE_3D") == "1"
+    return {"maps_embed_key": key, "google_3d_enabled": google_3d,
+            "map_tiles_key": (os.environ.get("GOOGLE_MAP_TILES_KEY") or key) if google_3d else None}
 
 
 @app.get("/api/me")
