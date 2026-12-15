@@ -4,326 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>總價地圖 — 大台北實價登錄</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
-<style>
-/* ============================================================
-   Design tokens
-   Type: Geist（拉丁與數字，tabular）＋ Noto Sans TC（中文）；Noto Serif TC 用於品牌與建物名稱
-   Color: 暖白紙張 + 墨色；唯一強調色 = 資料藍（與地圖色階同一色相）
-   ============================================================ */
-:root{
-  --bg:#f3f2ee; --surface:#ffffff; --surface-2:#f8f7f4; --sunken:#ecebe6;
-  --ink:#131313; --ink-2:#55544f; --ink-3:#8b8a84; --line:rgba(19,19,19,.09); --line-2:rgba(19,19,19,.16);
-  --accent:#1b64be; --accent-ink:#ffffff; --accent-soft:#e7effa; --accent-line:rgba(27,100,190,.35);
-  --priv:#b25e09; --priv-soft:#fbefe1; --danger:#c23b2a; --ok:#1f7a4d;
-  --map:#e6e5e1;
-  --shadow-1:0 1px 2px rgba(19,19,19,.06),0 1px 1px rgba(19,19,19,.04);
-  --shadow-2:0 12px 32px -8px rgba(19,19,19,.18),0 2px 6px rgba(19,19,19,.06);
-  --r-sm:8px; --r:12px; --r-lg:16px;
-  --f-sans:"Geist","Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
-  --f-serif:"Noto Serif TC","Songti TC",serif;
-  --f-mono:"Geist Mono","Geist",ui-monospace,Menlo,monospace;
-  --ease:cubic-bezier(.2,.7,.2,1);
-  color-scheme:light;
-}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0d0e10; --surface:#16181b; --surface-2:#1b1d21; --sunken:#111214;
-  --ink:#ecebe8; --ink-2:#a9a8a3; --ink-3:#74736f; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.15);
-  --accent:#6aabf1; --accent-ink:#06182e; --accent-soft:rgba(106,171,241,.13); --accent-line:rgba(106,171,241,.45);
-  --priv:#f0a650; --priv-soft:rgba(240,166,80,.12); --danger:#ff7b6b; --ok:#5fd39a;
-  --map:#1a1c1f;
-  --shadow-1:0 1px 2px rgba(0,0,0,.4); --shadow-2:0 16px 40px -10px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.4);
-  color-scheme:dark}}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:400 14px/1.5 var(--f-sans);overflow:hidden;
-  -webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1;letter-spacing:.005em}
-button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
-button{cursor:pointer;-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-[hidden]{display:none!important}
-.num{font-family:var(--f-sans);font-variant-numeric:tabular-nums}
-.mono{font-family:var(--f-mono)}
-.muted{color:var(--ink-2)} .faint{color:var(--ink-3)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-
-/* ---------- shell ---------- */
-.app{height:100%;display:grid;grid-template-rows:auto auto auto 1fr}
-header.top{display:flex;align-items:center;gap:14px;padding:10px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:baseline;gap:12px;min-width:0}
-.brand h1{margin:0;font:700 20px/1 var(--f-serif);letter-spacing:.04em}
-.brand h1 i{font-style:normal;color:var(--accent)}
-.brand small{font-size:12px;color:var(--ink-3);white-space:nowrap}
-.spacer{flex:1}
-.banner{background:var(--priv);color:#fff;text-align:center;font-size:12.5px;font-weight:500;padding:5px 12px;letter-spacing:.08em}
-
-/* ---------- buttons ---------- */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:999px;
-  border:1px solid var(--line-2);background:var(--surface);font-size:13px;font-weight:500;transition:background .15s,border-color .15s,box-shadow .15s}
-.btn:hover:not(:disabled){border-color:var(--ink-3)}
-.btn:disabled{color:var(--ink-3);cursor:not-allowed}
-.btn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.btn.primary:hover{opacity:.88}
-.btn.ghost{border-color:transparent;background:transparent}
-.btn.ghost:hover{background:var(--sunken)}
-.btn.sm{height:28px;padding:0 10px;font-size:12px}
-.btn.danger{color:var(--danger)}
-.icon-btn{width:34px;padding:0}
-.seg{display:inline-flex;padding:3px;border-radius:999px;background:var(--sunken);gap:2px}
-.seg button{border:0;background:transparent;height:28px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:500;color:var(--ink-2);transition:background .15s,color .15s}
-.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
-.seg button:disabled{opacity:.45;cursor:not-allowed}
-.authbox{display:flex;gap:8px;align-items:center}
-.authbox select{height:34px;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:0 12px;font-size:13px;font-weight:500}
-.authbox select.priv{border-color:var(--priv);color:var(--priv)}
-
-/* ---------- filter bar ---------- */
-.fbar{display:flex;align-items:center;gap:8px;padding:10px 20px;background:var(--surface);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
-.fbar{scrollbar-color:var(--line-2) transparent}
-.fpill[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.fpill.on::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.fpill span{max-width:min(55vw,240px);overflow:hidden;text-overflow:ellipsis}
-.fbar #reset{height:36px;white-space:nowrap;color:var(--ink-2)}
-.fpill{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 14px;border-radius:999px;border:1px solid var(--line-2);
-  background:var(--surface);font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;transition:border-color .15s,background .15s}
-.fpill:hover{border-color:var(--ink-3)}
-.fpill .caret{width:14px;height:14px;opacity:.55;transition:transform .2s var(--ease)}
-.fpill[aria-expanded="true"] .caret{transform:rotate(180deg)}
-.fpill.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
-.fpill .lbl{color:var(--ink-3);font-weight:400}
-.fpill.on .lbl{color:inherit;opacity:.75}
-.fpill.loc{padding-left:12px}
-.fpill.loc svg.pin{width:15px;height:15px}
-.fbar .sep{width:1px;height:22px;background:var(--line-2);flex:none;margin:0 4px}
-
-/* popover */
-.pop{position:fixed;z-index:40;width:min(360px,calc(100vw - 16px));background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
-  box-shadow:var(--shadow-2);padding:16px 16px 0;opacity:0;transform:translateY(-4px) scale(.985);transform-origin:top left;
-  transition:opacity .14s var(--ease),transform .18s var(--ease);max-height:min(var(--available),560px);overflow:auto;overscroll-behavior:contain;scroll-padding:10px 0 76px}
-.pop.show{opacity:1;transform:none}
-.pop.wide{width:min(560px,calc(100vw - 16px))}
-.pop h3{margin:0 0 4px;font-size:15px;font-weight:600}
-.pop .grp{display:flex;flex-direction:column;gap:8px}
-.pop .grp + .grp{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.pop .row-lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ink-2)}
-.pop .foot{position:sticky;bottom:0;display:flex;justify-content:space-between;align-items:center;background:var(--surface);margin:16px -16px 0;padding:10px 16px;border-top:1px solid var(--line)}
-.pop .foot button{min-height:36px;font-size:13px}
-.pop .foot .primary{min-width:84px}
-.pop .hint,.pop small,.pop .unit{color:var(--ink-2)}
-.pop .hint{margin-top:10px}
-.pop .pair{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
-.pop .inp{min-width:0}
-.pop .opt button,.pop .dgrid button{height:36px}
-@media(max-width:480px),(pointer:coarse){
-  .pop input.inp,.pop .dsearch{font-size:16px;height:44px}
-  .pop .opt button,.pop .dgrid button,.pop .foot button,.fpill{min-height:44px}
-}
-@media(max-width:400px){.pop .pair:has(input[type=month]){grid-template-columns:1fr;gap:4px}}
-.opt{display:flex;flex-wrap:wrap;gap:6px}
-.opt button{height:32px;min-width:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);font-size:13px;transition:all .15s}
-.opt button:hover{border-color:var(--ink-3)}
-.opt button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-.dsearch{width:100%;height:36px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);padding:0 12px;font-size:13px}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
-.dgrid button{height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;text-align:center;transition:all .12s}
-.dgrid button:hover{border-color:var(--ink-3)}
-.dgrid button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
-.cityhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.cityhead label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;cursor:pointer}
-.linklike{border:0;background:none;color:var(--accent);font-size:12px;font-weight:500;padding:4px}
-
-/* ---------- inputs ---------- */
-.inp{width:100%;height:36px;border:1px solid var(--line-2);background:var(--surface);border-radius:10px;padding:0 10px;font-size:13px;transition:border-color .15s}
-.inp:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
-.inp.n{text-align:right;font-variant-numeric:tabular-nums}
-.pair{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
-.pair .to{color:var(--ink-3);font-size:12px}
-.field{position:relative}
-.field .unit{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11.5px;color:var(--ink-3);pointer-events:none}
-.field .inp.n{padding-right:34px}
-.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;cursor:pointer;min-height:32px}
-.switch small{display:block;color:var(--ink-3);font-size:11.5px;line-height:1.4}
-.switch input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:var(--line-2);position:relative;flex:none;transition:background .2s;margin:0;cursor:pointer}
-.switch input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s var(--ease);box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.switch input:checked{background:var(--accent)}
-.switch input:checked::after{transform:translateX(16px)}
-
-/* dual range */
-.dual{position:relative;height:28px;margin:2px 0}
-.dual .track,.dual .fill{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px}
-.dual .track{left:0;right:0;background:var(--sunken)}
-.dual .fill{background:var(--ink)}
-.dual input{position:absolute;inset:0;width:100%;height:28px;margin:0;pointer-events:none;-webkit-appearance:none;appearance:none;background:none}
-.dual input::-webkit-slider-runnable-track{background:none;height:28px}
-.dual input::-moz-range-track{background:none}
-.dual input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:20px;height:20px;margin-top:4px;border-radius:50%;background:var(--surface);border:1.5px solid var(--ink);box-shadow:var(--shadow-1);cursor:grab;transition:transform .12s}
-.dual input:active::-webkit-slider-thumb{transform:scale(1.12);cursor:grabbing}
-.dual input::-moz-range-thumb{pointer-events:auto;width:17px;height:17px;border-radius:50%;background:var(--surface);border:1.5px solid var(--ink);cursor:grab}
-
-/* ---------- main ---------- */
-.main{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:0;position:relative}
-aside.side{background:var(--surface);border-right:1px solid var(--line);overflow-y:auto;min-height:0;display:flex;flex-direction:column}
-.psec{padding:20px 20px 22px;display:flex;flex-direction:column;gap:12px}
-.psec + .psec{border-top:1px solid var(--line)}
-.eyebrow{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;letter-spacing:.12em;color:var(--ink-3);text-transform:uppercase}
-.readout{font:600 30px/1.1 var(--f-sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.readout .u{font:500 13px/1 var(--f-sans);color:var(--ink-3);letter-spacing:0}
-.readout .dash{color:var(--ink-3);font-weight:400}
-.readout.sm{font-size:24px}
-.presets{display:flex;flex-wrap:wrap;gap:6px}
-.presets button{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-size:12px;color:var(--ink-2);transition:all .15s}
-.presets button:hover{border-color:var(--ink-3);color:var(--ink)}
-.presets button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
-.stat{background:var(--surface-2);padding:12px 14px}
-.stat .k{font-size:11.5px;color:var(--ink-3)}
-.stat .v{font:600 19px/1.25 var(--f-sans);letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:2px}
-.stat .v small{font-size:12px;font-weight:500;color:var(--ink-3);margin-left:2px}
-.side-foot{margin-top:auto;padding:14px 20px 18px;font-size:11.5px;color:var(--ink-3);line-height:1.6;border-top:1px solid var(--line)}
-.side-foot a{color:inherit}
-
-.stage{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;min-width:0}
-#map{position:relative;min-height:0;background:var(--map)}
-.maplibregl-map{position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent}
-.maplibregl-canvas-container.maplibregl-interactive{cursor:grab}
-.maplibregl-canvas{position:absolute;left:0;top:0}
-.glass{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
-  border:1px solid var(--line);box-shadow:var(--shadow-2)}
-.legend{position:absolute;left:16px;top:16px;border-radius:var(--r);padding:12px 14px;font-size:12px;z-index:2;min-width:168px}
-.legend .ttl{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--ink-2);margin-bottom:8px}
-.legend .ramp{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;height:8px;border-radius:4px;overflow:hidden}
-.legend{min-width:228px}
-.legend .ticks{position:relative;height:14px;margin-top:5px;font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.legend .ticks span{position:absolute;top:0;transform:translateX(-50%)}
-.legend .note{margin-top:8px;font-size:11px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
-.legend .note i{display:inline-block;border-radius:50%;background:var(--ink-3);opacity:.5}
-.mapctl{position:absolute;right:16px;top:16px;display:flex;flex-direction:column;border-radius:var(--r);overflow:hidden;z-index:2}
-.mapctl button{width:36px;height:36px;border:0;background:transparent;font-size:16px;line-height:1;color:var(--ink)}
-.mapctl button + button{border-top:1px solid var(--line)}
-.mapctl button:hover{background:var(--sunken)}
-.status{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:2;border-radius:999px;padding:6px 14px;font-size:12.5px;display:flex;gap:12px;align-items:center;white-space:nowrap}
-.status b{font-weight:600;font-variant-numeric:tabular-nums}
-.status .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.status.busy .dot{background:var(--accent);animation:pulse 1s infinite}
-@keyframes pulse{50%{opacity:.25}}
-.credits{position:absolute;right:10px;bottom:8px;font-size:10.5px;color:var(--ink-2);background:color-mix(in srgb,var(--surface) 85%,transparent);
-  padding:3px 8px;border-radius:6px;z-index:2;max-width:calc(100% - 20px);text-align:right;line-height:1.55}
-.credits a{color:inherit}
-.tip{position:absolute;pointer-events:none;border-radius:10px;padding:8px 10px;font-size:12px;z-index:3;white-space:nowrap;line-height:1.45}
-.tip b{font-weight:600;font-variant-numeric:tabular-nums}
-
-/* histogram */
-.histo{background:var(--surface);border-top:1px solid var(--line);padding:12px 20px 8px}
-.histo-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12px;color:var(--ink-3);flex-wrap:wrap}
-.histo-head strong{color:var(--ink);font-size:13px;font-weight:600;margin-right:8px}
-#histo-svg{display:block;width:100%;height:112px;margin-top:4px}
-#histo-svg .bar{cursor:pointer;transition:opacity .15s}
-#histo-svg .bar:hover{opacity:.75}
-#histo-svg text{font:10.5px var(--f-sans);fill:var(--ink-3);font-variant-numeric:tabular-nums}
-
-/* ---------- building sheet ---------- */
-.sheet{position:absolute;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow-2);
-  z-index:5;display:flex;flex-direction:column;min-height:0;animation:slidein .28s var(--ease)}
-@keyframes slidein{from{transform:translateX(24px);opacity:0}}
-.sheet-head{padding:20px 20px 16px;display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line)}
-.sheet-head h2{margin:0;font:700 22px/1.3 var(--f-serif);letter-spacing:.02em;text-wrap:balance}
-.sheet-head .addr{margin-top:4px;font-size:12.5px;color:var(--ink-2);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.tag{font-size:11.5px;border-radius:6px;padding:2px 8px;background:var(--sunken);color:var(--ink-2);white-space:nowrap}
-.tag.src{background:var(--accent-soft);color:var(--accent)}
-.sheet-body{overflow-y:auto;padding:18px 20px 28px;display:flex;flex-direction:column;gap:22px;min-height:0}
-.sheet-body>*,.side>*{flex-shrink:0}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.kpi{background:var(--surface-2);padding:12px}
-.kpi .k{font-size:11.5px;color:var(--ink-3)}
-.kpi .v{font:600 17px/1.3 var(--f-sans);margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.sec-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.1em;color:var(--ink-3);margin-bottom:10px}
-.sec-title span:last-child{font-weight:400;letter-spacing:0}
-.empty{border:1px dashed var(--line-2);border-radius:var(--r);padding:20px;text-align:center;color:var(--ink-3);font-size:13px}
-.card-link{display:flex;justify-content:space-between;align-items:center;gap:12px;text-decoration:none;color:var(--ink);border:1px solid var(--line);
-  background:var(--surface-2);border-radius:var(--r);padding:12px 14px;font-size:13px;width:100%;text-align:left;transition:border-color .15s,background .15s}
-.card-link:hover{border-color:var(--ink-3);background:var(--surface)}
-.card-link .t{display:flex;flex-direction:column;gap:2px;min-width:0}
-.card-link .t small{color:var(--ink-3);font-size:11.5px}
-.card-link .go{color:var(--accent);font-weight:600;white-space:nowrap;font-size:12.5px}
-.stack{display:flex;flex-direction:column;gap:8px}
-.hint{font-size:11.5px;color:var(--ink-3);line-height:1.5}
-.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
-table.tx{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
-table.tx th{position:sticky;top:0;background:var(--surface-2);color:var(--ink-3);font-weight:500;text-align:right;padding:8px 10px;font-size:11px;border-bottom:1px solid var(--line)}
-table.tx th:first-child,table.tx td:first-child{text-align:left}
-table.tx td{padding:8px 10px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
-table.tx tr:first-child td{border-top:0}
-table.tx tr.dim td{opacity:.38}
-table.tx td.flags{text-align:left}
-.badge{font-size:10.5px;border-radius:4px;padding:1px 6px;font-weight:500}
-.badge.sp{background:var(--priv-soft);color:var(--priv)}
-.badge.pre{background:var(--sunken);color:var(--ink-2)}
-details.api{border:1px solid var(--line);border-radius:var(--r);font-size:12px}
-details.api summary{padding:10px 12px;cursor:pointer;color:var(--ink-3);display:flex;gap:8px;align-items:center;justify-content:space-between}
-details.api pre{margin:0;padding:12px;border-top:1px solid var(--line);overflow-x:auto;font:11px/1.55 var(--f-mono);max-height:260px}
-.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--priv-soft);color:var(--priv);font-weight:500}
-.pill.ok{background:var(--accent-soft);color:var(--accent)}
-
-/* photos / admin */
-.carousel{display:flex;flex-direction:column;gap:8px}
-.carousel .frame{position:relative;background:var(--sunken);border-radius:var(--r);overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
-.carousel img{max-width:100%;max-height:100%;object-fit:contain}
-.carousel .nav{position:absolute;top:50%;transform:translateY(-50%);border:0;background:rgba(0,0,0,.45);color:#fff;width:32px;height:32px;border-radius:50%;font-size:18px}
-.carousel .prev{left:10px}.carousel .next{right:10px}
-.carousel .cap{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2);align-items:center;flex-wrap:wrap}
-.thumbs{display:flex;gap:6px;overflow-x:auto}
-.thumbs img{width:56px;height:42px;object-fit:cover;border-radius:6px;cursor:pointer;opacity:.5;border:2px solid transparent;transition:opacity .15s}
-.thumbs img.on{opacity:1;border-color:var(--accent)}
-.adminbox{border:1px solid var(--priv);background:var(--priv-soft);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
-.adminbox h4{margin:0;font-size:11.5px;color:var(--priv);letter-spacing:.1em}
-.adminbox form{display:flex;flex-direction:column;gap:8px}
-.err{color:var(--danger);font-size:12px;min-height:1em}
-
-/* street view panel */
-.svpanel{position:absolute;inset:0;z-index:7;background:var(--surface);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .36s var(--ease);box-shadow:var(--shadow-2)}
-.svpanel.open{transform:none}
-.svpanel .svbar{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
-.svpanel .svbar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 15px/1.3 var(--f-serif)}
-.svpanel iframe{flex:1;width:100%;border:0;display:block;background:var(--sunken)}
-/* Google 條款 3.2.3(e)：街景開啟期間（含滑動過程）不顯示我們的非 Google 地圖 */
-.stage.sv-on #map{visibility:hidden}
-
-dialog{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);color:var(--ink);padding:24px;width:min(360px,92vw);box-shadow:var(--shadow-2)}
-dialog::backdrop{background:rgba(10,10,10,.35);backdrop-filter:blur(3px)}
-dialog h3{margin:0 0 16px;font:700 18px/1.3 var(--f-serif)}
-dialog form{display:flex;flex-direction:column;gap:10px}
-
-.mob-only{display:none}
-@media (max-width:900px){
-  .main{grid-template-columns:minmax(0,1fr)}
-  aside.side{position:absolute;inset:0 auto 0 0;width:min(340px,90%);z-index:8;box-shadow:var(--shadow-2);transform:translateX(-105%);transition:transform .25s var(--ease)}
-  aside.side.open{transform:none}
-  .mob-only{display:inline-flex}
-  .brand small{display:none}
-  header.top,.fbar{padding-left:12px;padding-right:12px}
-  .sheet{top:auto;height:72%;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;animation:slideup .28s var(--ease)}
-  @keyframes slideup{from{transform:translateY(24px);opacity:0}}
-  #histo-svg{height:84px}
-  .legend{top:auto;bottom:48px}
-  .status{top:auto;bottom:48px;left:auto;right:12px;transform:none}
-}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
-</style>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/noto-tc-ui.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="atlas.css">
 </head>
 <body>
 <div class="app" id="app">
   <header class="top">
-    <button class="btn mob-only" id="btn-side" aria-controls="side" aria-expanded="false">總價</button>
-    <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><path fill="#ffce65" d="M1 9L12 3v25L1 34zm13-6 9 5v25l-9-5zm11 5 10-6v25l-10 6z"/><path stroke="#102440" stroke-width="2" fill="none" d="M1 26l11-11 11 4 12-12"/></svg><h1>總價<i>地圖</i></h1><small>大台北實價登錄</small></div>
+    <div class="brand"><h1>總價地圖</h1><small>大台北實價登錄</small></div>
     <div class="spacer"></div>
     <div class="seg" role="group" aria-label="地圖模式">
       <button aria-pressed="true">2D</button>
       <button disabled title="第三階段：CesiumJS + Google 3D Tiles">3D 城市</button>
     </div>
+    <button class="btn mob-only" id="btn-side" aria-controls="side" aria-expanded="false">調整預算</button>
     <div class="authbox" id="authbox"></div>
   </header>
   <div class="banner" id="banner" hidden>私人模式 — 目前顯示私人照片，請勿分享畫面</div>
@@ -331,74 +25,79 @@ dialog form{display:flex;flex-direction:column;gap:10px}
 
   <div class="main">
     <aside class="side" id="side" aria-label="價格條件">
-      <section class="psec budget">
-        <svg class="sky" viewBox="0 0 360 66" preserveAspectRatio="none" aria-hidden="true">
-          <circle cx="265" cy="32" r="20" fill="#ffce65"/>
-          <path fill="#42618a" d="M0 32L28 22 54 34 78 30 120 48 186 33 220 45 260 37 308 30 338 14 360 24V66H0Z"/>
-          <path fill="#203e64" d="M0 46H12V33h19V49h9V27h12v-6h4v6h7v25h24V39h17v7h30V31h7v-6h6v6h8v20h42V37h18v13h17V41h16v9h11V45h24V34h10v-7h10v26h22V38h25v9h10V66H0Z"/>
-          <path fill="#0e233f" d="M0 54h62v-9h11v-7h8v7h6v10h38v-8h14v11h27v-8h12l2-10h-2l-2-8h2l-2-8h2l-2-8h4V9h2V1h2v8h2v7h4l-2 8h2l-2 8h2l-2 8h-2l2 10h6v7h39V48h11v8h66V41h19v10h31v15H0Z"/>
-          <path stroke="#ffce65" stroke-dasharray="2 4" d="M15 38h14M42 32h18M42 36h18M180 21h8M180 29h8M180 37h8M332 43h16M312 47h16"/>
-        </svg>
-        <div class="eyebrow"><span>總價預算</span><span class="faint" id="park-note" style="letter-spacing:0;text-transform:none;font-weight:500"></span></div>
-        <div class="readout" id="price-readout"></div>
-        <div class="dual"><div class="track"></div><div class="fill" id="p-fill"></div>
-          <input type="range" id="pmin" min="0" max="8000" step="50" aria-label="總價下限（萬）">
-          <input type="range" id="pmax" min="0" max="8000" step="50" aria-label="總價上限（萬）"></div>
-        <div class="pair">
-          <div class="field"><input class="inp n" id="pmin-n" type="number" min="0" step="50" aria-label="總價下限"><span class="unit">萬</span></div>
-          <span class="to">至</span>
-          <div class="field"><input class="inp n" id="pmax-n" type="number" min="0" step="50" placeholder="不限" aria-label="總價上限"><span class="unit">萬</span></div>
-        </div>
-        <div class="presets" id="p-presets"></div>
-        <label class="switch" for="incl-park"><span>價格含車位<small>預設以「總價 − 車位價」計算</small></span><input type="checkbox" id="incl-park"></label>
-      </section>
-      <section class="psec">
-        <div class="eyebrow"><span>單價</span><span class="faint" style="letter-spacing:0;text-transform:none;font-weight:500">萬／坪・扣除車位</span></div>
-        <div class="readout sm" id="unit-readout"></div>
-        <div class="dual"><div class="track"></div><div class="fill" id="u-fill"></div>
-          <input type="range" id="umin" min="0" max="200" step="1" aria-label="單價下限（萬／坪）">
-          <input type="range" id="umax" min="0" max="200" step="1" aria-label="單價上限（萬／坪）"></div>
-        <div class="pair">
-          <div class="field"><input class="inp n" id="umin-n" type="number" min="0" step="1" placeholder="0" aria-label="單價下限"><span class="unit">萬</span></div>
-          <span class="to">至</span>
-          <div class="field"><input class="inp n" id="umax-n" type="number" min="0" step="1" placeholder="不限" aria-label="單價上限"><span class="unit">萬</span></div>
-        </div>
-        <div class="presets" id="u-presets"></div>
-      </section>
-      <section class="psec">
-        <div class="eyebrow"><span>目前結果</span></div>
-        <div class="stats" id="stats"></div>
+      <div class="conditions" tabindex="0" role="group" aria-label="總價與單價篩選">
+        <section class="psec budget">
+          <div class="eyebrow"><span>總價預算</span><span class="faint" id="park-note"></span></div>
+          <div class="readout" id="price-readout"></div>
+          <div class="dual"><div class="track"></div><div class="fill" id="p-fill"></div>
+            <input type="range" id="pmin" min="0" max="8000" step="50" aria-label="總價下限（萬）">
+            <input type="range" id="pmax" min="0" max="8000" step="50" aria-label="總價上限（萬）"></div>
+          <div class="pair">
+            <div class="field"><input class="inp n" id="pmin-n" type="number" min="0" step="50" aria-label="總價下限"><span class="unit">萬</span></div>
+            <span class="to">至</span>
+            <div class="field"><input class="inp n" id="pmax-n" type="number" min="0" step="50" placeholder="不限" aria-label="總價上限"><span class="unit">萬</span></div>
+          </div>
+          <div class="presets" id="p-presets"></div>
+          <label class="switch" for="incl-park"><span>價格含車位<small>關閉時，總價會扣除車位價格</small></span><input type="checkbox" id="incl-park"></label>
+        </section>
+        <section class="psec unit-price">
+          <div class="eyebrow"><span>每坪單價</span><span class="faint">扣除車位</span><span class="readout sm" id="unit-readout"></span></div>
+          <div class="dual"><div class="track"></div><div class="fill" id="u-fill"></div>
+            <input type="range" id="umin" min="0" max="200" step="1" aria-label="單價下限（萬／坪）">
+            <input type="range" id="umax" min="0" max="200" step="1" aria-label="單價上限（萬／坪）"></div>
+          <div class="pair">
+            <div class="field"><input class="inp n" id="umin-n" type="number" min="0" step="1" placeholder="0" aria-label="單價下限（萬／坪）"><span class="unit">萬／坪</span></div>
+            <span class="to">至</span>
+            <div class="field"><input class="inp n" id="umax-n" type="number" min="0" step="1" placeholder="不限" aria-label="單價上限（萬／坪）"><span class="unit">萬／坪</span></div>
+          </div>
+          <div class="presets" id="u-presets"></div>
+        </section>
+      </div>
+      <section class="results">
+        <div class="eyebrow">目前結果</div>
+        <div class="stats" id="stats"><span class="hint">載入成交資料中…</span></div>
       </section>
     </aside>
 
     <section class="stage">
-      <div id="map">
-        <div class="mob-only glass" id="mobile-price"></div>
-        <div class="legend glass" id="legend"></div>
-        <div class="status glass" id="status" role="status"><span class="dot"></span><span class="faint">載入中…</span></div>
-        <div id="map-error" hidden role="alert">地圖無法載入 <button class="btn sm">重新整理</button></div><div class="mapctl glass">
+      <div class="plot">
+        <div id="map"></div>
+        <div class="map-info">
+          <button class="mob-only" id="mobile-price" aria-controls="side" aria-label="調整總價預算"></button>
+          <div class="status busy" id="status" role="status"><span class="dot"></span><span class="faint">載入中…</span></div>
+          <div id="map-error" hidden role="alert">地圖無法載入 <button class="btn sm">重新整理</button></div>
+        </div>
+        <div class="mapctl">
           <button id="zin" aria-label="放大">＋</button>
           <button id="zout" aria-label="縮小">－</button>
-          <button id="zhome" aria-label="回到大台北" style="font-size:14px">⌂</button>
+          <button id="zhome" aria-label="回到大台北">全區</button>
         </div>
-        <div class="tip glass" id="tip" hidden></div>
+        <div class="legend" id="legend"></div>
+        <a class="credits" href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">底圖 © 內政部國土測繪中心</a>
+        <div class="tip" id="tip" hidden></div>
       </div>
       <div class="histo">
-        <div class="histo-head"><span><strong>總價分布</strong><span id="basis"></span>・點選長條套用區間</span><span id="histo-meta" class="num"></span></div>
+        <div class="histo-head">
+          <span><strong>總價分布</strong><span id="basis">扣除車位</span></span>
+          <span id="histo-meta"></span>
+        </div>
+        <div id="bin-info" class="hint">點選長條，套用總價區間</div>
         <svg id="histo-svg" role="group" aria-label="總價分布直方圖，方向鍵切換區間，Enter 套用"></svg>
       </div>
-      <div class="sheet" id="sheet" hidden></div>
+      <div class="sheet" id="sheet" role="region" aria-label="建物成交明細" hidden></div>
     </section>
   </div>
-      <footer class="side-foot">
-        <b style="color:var(--ink-2);font-weight:600">資料出處</b>　<span id="date-range"></span>
+  <footer class="side-foot">
+      <div><b>資料出處</b> <span id="date-range"></span></div>
+      <div class="sources">
         成交：<a href="https://plvr.land.moi.gov.tw/DownloadOpenData" target="_blank" rel="noopener">內政部實價登錄</a>
         門牌坐標：<a href="https://data.gov.tw/dataset/155472" target="_blank" rel="noopener">臺北市民政局</a>、<a href="https://data.gov.tw/dataset/168887" target="_blank" rel="noopener">新北市民政局</a>
         社區名稱：<a href="https://data.gov.tw/dataset/132391" target="_blank" rel="noopener">臺北市建管處</a>、<a href="https://data.gov.tw/dataset/31569" target="_blank" rel="noopener">新北市工務局</a>
         底圖：<a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>
         以上依<a href="https://data.gov.tw/license" target="_blank" rel="noopener">政府資料開放授權條款－第1版</a>使用。
         <span>資料來自政府開放資料，可能有誤差；位置為近似定位，僅供參考，不代表政府機關立場。</span>
-      </footer>
+      </div>
+  </footer>
 </div>
 
 <div class="pop" id="pop" hidden role="dialog"></div>
@@ -429,7 +128,6 @@ const colorFor=w=>{let i=0;while(i<BREAKS.length&&w>=BREAKS[i])i++;return RAMP[i
 const GEO_LABEL={exact:'門牌定位',main:'門牌定位（主號）',nearest:'鄰近門牌',neighbor:'鄰近門牌',intersection:'路口附近（約百公尺）',lane:'巷弄中心（約百公尺）'};
 const NAME_SRC={presale:['建案名','同門牌的預售屋建案名稱'],exact:['社區名','公寓大廈管理組織報備資料，同門牌'],sibling:['社區名','公寓大廈管理組織報備資料，同街廓、同樓層數與完工年月推定'],nearby:['社區名・推定','公寓大廈管理組織報備資料，鄰近門牌推定，可能不準']};
 const CARET='<svg class="caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4"/></svg>';
-const PIN='<svg class="pin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 14s5-4.3 5-8.2A5 5 0 0 0 3 5.8C3 9.7 8 14 8 14z"/><circle cx="8" cy="6" r="1.8"/></svg>';
 
 let META=null, ME={is_admin:false,mode:'public'}, CONFIG={maps_embed_key:null};
 const PRIV=()=>ME.is_admin&&ME.mode==='private';
@@ -458,7 +156,7 @@ async function send(method,path,body){
   if(!r.ok)throw new Error(j?.detail?(typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)):`${r.status}`);return j}
 
 /* =================== price panel (left) =================== */
-const P_PRESETS=[[0,1000,'1000 萬內'],[1000,2000,'1–2 千萬'],[2000,3000,'2–3 千萬'],[3000,5000,'3–5 千萬'],[5000,null,'5000 萬以上']];
+const P_PRESETS=[[0,1000,'1,000 萬內'],[1000,2000,'1–2 千萬'],[2000,3000,'2–3 千萬'],[3000,5000,'3–5 千萬'],[5000,null,'5,000 萬以上']];
 const U_PRESETS=[[null,50,'50 萬內'],[50,80,'50–80'],[80,120,'80–120'],[120,null,'120 萬以上']];
 function buildSide(){
   $('p-presets').innerHTML=P_PRESETS.map(([a,b,l],i)=>`<button type="button" data-i="${i}">${l}</button>`).join('');
@@ -475,29 +173,53 @@ function buildSide(){
   $('umin-n').onchange=e=>{F.unit_min=e.target.value===''||+e.target.value<=0?null:+e.target.value;if(F.unit_max!=null&&F.unit_min!=null&&F.unit_min>F.unit_max)F.unit_max=F.unit_min;syncSide();refresh()};
   $('umax-n').onchange=e=>{F.unit_max=e.target.value===''?null:Math.max(F.unit_min??0,+e.target.value);syncSide();refresh()};
   $('incl-park').onchange=e=>{F.include_parking=e.target.checked;syncSide();refresh()};
+  $('mobile-price').onclick=()=>{setDrawer(true);$('pmin').focus()};
   $('btn-side').onclick=()=>setDrawer(!$('side').classList.contains('open'));
 }
 function setDrawer(open){
   if(open&&$('svpanel'))return;
   $('side').classList.toggle('open',open);
   $('btn-side').setAttribute('aria-expanded',String(open));
+  $('btn-side').textContent=open?'返回地圖':'調整預算';
   document.querySelector('.stage').inert=open&&innerWidth<=900;
 }
 window.addEventListener('resize',()=>{if(innerWidth>900)setDrawer(false)});
+// 即時寫入正確數值，連續拖曳時不反覆播放過渡。
+function updateReadout(el,markup){
+  if(el.innerHTML===markup)return;
+  const animate=el.hasChildNodes()&&!reduceMotion.matches&&!document.querySelector('.dual input:active');
+  el.innerHTML=markup;
+  if(animate&&el.animate&&el.getAnimations){
+    el.getAnimations().forEach(a=>a.cancel());
+    el.animate([{opacity:.72,transform:'translateY(2px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
+  }
+}
+function syncTrack(prefix,limit){
+  const lo=+$(prefix+'min').value,hi=+$(prefix+'max').value;
+  const fill=$(prefix+'-fill');
+  fill.style.left=lo/limit*100+'%';
+  fill.style.width=(hi-lo)/limit*100+'%';
+}
 function syncSide(){
   const hi=F.price_max??PMAX;
   $('pmin').value=F.price_min;$('pmax').value=hi;$('pmin-n').value=F.price_min;$('pmax-n').value=F.price_max??'';
-  $('p-fill').style.left=(F.price_min/PMAX*100)+'%';$('p-fill').style.width=((Math.min(hi,PMAX)-F.price_min)/PMAX*100)+'%';
-  $('price-readout').innerHTML=`<span>${fmt(F.price_min)}</span><span class="dash">–</span><span>${F.price_max==null?'不限':fmt(F.price_max)}</span><span class="u">萬</span>`;
+  syncTrack('p',PMAX);
+  const range=F.price_max==null
+    ? `<span>${fmt(F.price_min)}</span><span class="u">萬以上</span>`
+    : `<span>${fmt(F.price_min)}</span><span class="dash">–</span><span>${fmt(F.price_max)}</span><span class="u">萬</span>`;
+  updateReadout($('price-readout'),range);
+  $('price-readout').classList.toggle('long',F.price_min>=10000||F.price_max>=10000);
   $('park-note').textContent=F.include_parking?'含車位':'扣除車位';
-  $('mobile-price').textContent=fmt(F.price_min)+'–'+(F.price_max==null?'不限':fmt(F.price_max))+' 萬 · '+$('park-note').textContent;
+  updateReadout($('mobile-price'),range+`<small>${$('park-note').textContent}</small>`);
+  $('mobile-price').setAttribute('aria-label','調整預算，'+$('price-readout').textContent+'，'+$('park-note').textContent);
   $('incl-park').checked=F.include_parking;
   document.querySelectorAll('#p-presets button').forEach((b,i)=>b.setAttribute('aria-pressed',String(P_PRESETS[i][0]===F.price_min&&P_PRESETS[i][1]===F.price_max)));
   const ulo=F.unit_min??0,uhi=F.unit_max??UMAX;
   $('umin').value=ulo;$('umax').value=uhi;$('umin-n').value=F.unit_min??'';$('umax-n').value=F.unit_max??'';
-  $('u-fill').style.left=(ulo/UMAX*100)+'%';$('u-fill').style.width=((uhi-ulo)/UMAX*100)+'%';
+  syncTrack('u',UMAX);
   $('unit-readout').innerHTML=F.unit_min==null&&F.unit_max==null?'<span>不限</span>':
-    `<span>${F.unit_min??0}</span><span class="dash">–</span><span>${F.unit_max==null?'不限':F.unit_max}</span><span class="u">萬／坪</span>`;
+    F.unit_max==null?`<span>${F.unit_min}</span><span class="u">萬／坪以上</span>`:
+    `<span>${F.unit_min??0}</span><span class="dash">–</span><span>${F.unit_max}</span><span class="u">萬／坪</span>`;
   document.querySelectorAll('#u-presets button').forEach((b,i)=>b.setAttribute('aria-pressed',String(U_PRESETS[i][0]===F.unit_min&&U_PRESETS[i][1]===F.unit_max)));
 }
 
@@ -531,7 +253,7 @@ function renderBar(){
     return;
   }
   const keys=Object.keys(PILLS);
-  $('fbar').innerHTML=keys.map((k,i)=>`${i===1?'<span class="sep"></span>':''}<button type="button" class="fpill${k==='district'?' loc':''}${PILLS[k].on()?' on':''}" data-k="${k}" aria-controls="pop" aria-haspopup="dialog" aria-expanded="${curPop===k}">${k==='district'?PIN:''}<span>${esc(PILLS[k].label())}</span>${CARET}</button>`).join('')
+  $('fbar').innerHTML=keys.map((k,i)=>`${i===1?'<span class="sep"></span>':''}<button type="button" class="fpill${k==='district'?' loc':''}${PILLS[k].on()?' on':''}" data-k="${k}" aria-controls="pop" aria-haspopup="dialog" aria-expanded="${curPop===k}"><span>${esc(PILLS[k].label())}</span>${CARET}</button>`).join('')
     +`<span class="spacer"></span><button type="button" class="btn ghost sm" id="reset" style="flex:none">重設全部</button>`;
   $('fbar').querySelectorAll('.fpill').forEach(b=>b.onclick=()=>togglePop(b.dataset.k));
   $('reset').onclick=()=>{Object.assign(F,structuredClone(DEFAULTS));closePop();syncSide();renderBar();refresh();zoomToDistricts()};
@@ -666,48 +388,109 @@ function popMore(pop){
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const HOME={center:[121.515,25.045],zoom:11.2};
 let map=null,mapReady=false;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const travel=duration=>reduceMotion.matches?0:duration;
+
+// 筆數決定每一縮放級距內的半徑，外圈也跟著同一組停點縮放。
+function dotRadius(extra=0){
+  const size=(min,max)=>['interpolate',['linear'],['sqrt',['get','n']],1,min+extra,6,max+extra];
+  return ['interpolate',['linear'],['zoom'],9,size(2,4),12,size(3.5,7),14,size(5.5,10),15,size(7,12),16,size(7.5,14),18,size(8,18)];
+}
+
+// 觸控以圓心周圍 44 × 44 CSS px 為下限。重疊時優先取最近的圓心，同距離維持繪製順序。
+function buildingAt(point,touch){
+  const pad=touch?22:5,{x,y}=point;
+  const hits=map.queryRenderedFeatures([[x-pad,y-pad],[x+pad,y+pad]],{layers:['b']});
+  let closest=null,distance=Infinity;
+  for(const hit of hits){
+    const center=map.project(hit.geometry.coordinates);
+    const dx=center.x-x,dy=center.y-y;
+    const d=dx*dx+dy*dy;
+    if(d<distance){
+      distance=d;closest=hit;
+      if(!d)break;
+    }
+  }
+  return closest;
+}
+let hovered=null;
+function clearHover(){
+  if(hovered==null)return;
+  map.setFeatureState({source:'b',id:hovered},{hover:false});
+  hovered=null;
+  map.getCanvas().style.cursor='';
+  $('tip').hidden=true;
+}
 function initMap(){
-  const rasterPaint=DARK?{'raster-saturation':-1,'raster-brightness-max':.42,'raster-contrast':.1}:{'raster-saturation':-1,'raster-contrast':-.08,'raster-brightness-min':.06,'raster-opacity':.92};
+  const hover=['boolean',['feature-state','hover'],false];
   map=new maplibregl.Map({container:'map',attributionControl:false,...HOME,minZoom:9,maxZoom:18,
     style:{version:8,sources:{
       nlsc:{type:'raster',tiles:['https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}'],tileSize:256,maxzoom:19},
       b:{type:'geojson',data:{type:'FeatureCollection',features:[]}}},
       layers:[{id:'bg',type:'background',paint:{'background-color':cssVar('--map')}},
-        {id:'nlsc',type:'raster',source:'nlsc',paint:rasterPaint},
+        {id:'nlsc',type:'raster',source:'nlsc',paint:DARK?{'raster-brightness-max':.78}:{}},
         {id:'b',type:'circle',source:'b',paint:{
-          'circle-radius':['interpolate',['linear'],['zoom'],10,['*',0.42,['get','r']],14,['get','r'],17,['*',1.6,['get','r']]],
-          'circle-color':['get','c'],'circle-opacity':.9,
-          'circle-stroke-width':['interpolate',['linear'],['zoom'],10,0,13,1],'circle-stroke-color':DARK?'#0d0e10':'#ffffff'}},
-        {id:'b-sel',type:'circle',source:'b',filter:['==',['get','bid'],-1],paint:{'circle-radius':['+',['get','r'],6],'circle-color':'rgba(0,0,0,0)','circle-stroke-width':2.5,'circle-stroke-color':cssVar('--ink')}}]}});
+          'circle-radius':dotRadius(),'circle-color':['get','c'],'circle-opacity':1,
+          'circle-stroke-width':['interpolate',['linear'],['zoom'],10,['case',hover,3,.6],15,['case',hover,3.5,1.6]],
+          'circle-stroke-color':['case',hover,'#171714','#ffffff']}},
+        {id:'b-sel',type:'circle',source:'b',filter:['==',['get','bid'],-1],paint:{
+          'circle-radius':dotRadius(3),'circle-color':'rgba(0,0,0,0)','circle-stroke-width':3,'circle-stroke-color':'#171714'}}]}});
   map.on('load',()=>{mapReady=true;pushMap()});
   const tip=$('tip');
-  map.on('mousemove','b',e=>{map.getCanvas().style.cursor='pointer';const p=e.features[0].properties;
-    tip.hidden=false;tip.innerHTML=`<span class="faint">${F.include_parking?'含車位總價':'扣除車位總價'}中位數</span><br><b>${fmt(p.m)}</b> 萬・<b>${p.n}</b> 筆<br><span class="faint">最近成交 ${p.d||'—'}</span>`;
-    const w=$('map').clientWidth;tip.style.left=Math.min(e.point.x+14,w-tip.offsetWidth-8)+'px';tip.style.top=Math.max(0,Math.min(e.point.y+14,$('map').clientHeight-tip.offsetHeight-6))+'px'});
-  map.on('mouseleave','b',()=>{map.getCanvas().style.cursor='';tip.hidden=true});
-  map.on('click','b',e=>openSheet(e.features[0].properties.bid));
-  $('zin').onclick=()=>map.zoomIn();$('zout').onclick=()=>map.zoomOut();$('zhome').onclick=()=>map.flyTo(HOME);
+  map.on('mousemove',e=>{
+    if(!mapReady||map.isMoving()||e.originalEvent.buttons)return;
+    const hit=buildingAt(e.point,false);
+    if(!hit){clearHover();return}
+    const p=hit.properties;
+    if(hovered!==p.bid){
+      clearHover();hovered=p.bid;
+      map.setFeatureState({source:'b',id:hovered},{hover:true});
+      map.getCanvas().style.cursor='pointer';
+      tip.innerHTML=`<span>${F.include_parking?'含車位':'扣除車位'}總價中位數</span>
+        <div><b>${fmt(p.m)}</b> 萬 · ${fmt(p.n)} 筆</div><span>最近成交 ${esc(p.d||'—')}</span>`;
+      tip.hidden=false;
+    }
+    const {x,y}=e.point,w=$('map').clientWidth,h=$('map').clientHeight;
+    const tw=tip.offsetWidth,th=tip.offsetHeight;
+    tip.style.left=Math.max(4,x+tw+18<w?x+14:x-tw-14)+'px';
+    tip.style.top=Math.max(4,Math.min(y-th/2,h-th-28))+'px';
+  });
+  map.on('mouseout',clearHover);
+  map.on('movestart',clearHover);
+  map.on('click',e=>{
+    if(!mapReady)return;
+    const touch=e.originalEvent.pointerType==='touch'||e.originalEvent.sourceCapabilities?.firesTouchEvents||matchMedia('(any-pointer: coarse)').matches||innerWidth<=900;
+    const hit=buildingAt(e.point,touch);
+    if(hit){clearHover();openSheet(hit.properties.bid)}
+  });
+  $('zin').onclick=()=>map.zoomIn({duration:travel(260)});
+  $('zout').onclick=()=>map.zoomOut({duration:travel(260)});
+  $('zhome').onclick=()=>map.flyTo({...HOME,duration:travel(650)});
 }
 function zoomToDistricts(){
   if(!map)return;
   const bs=F.district.map(d=>META.district_bbox?.[d]).filter(Boolean);
-  if(!bs.length){map.flyTo({...HOME,duration:800});return}
+  if(!bs.length){map.flyTo({...HOME,duration:travel(650)});return}
   const w=Math.min(...bs.map(b=>b[0])),s=Math.min(...bs.map(b=>b[1])),e=Math.max(...bs.map(b=>b[2])),n=Math.max(...bs.map(b=>b[3]));
-  const sheetOpen=!$('sheet').hidden&&innerWidth>900;
-  map.fitBounds([[w,s],[e,n]],{padding:{top:60,bottom:40,left:200,right:sheetOpen?Math.min(500,$('map').clientWidth*.5):60},maxZoom:15,duration:800});
+  const inset=Math.min(48,$('map').clientWidth*.1,$('map').clientHeight*.1);
+  map.fitBounds([[w,s],[e,n]],{padding:inset,maxZoom:15,duration:travel(650)});
 }
 function pushMap(){
   if(!mapReady)return;
-  map.getSource('b').setData({type:'FeatureCollection',features:rows.map(r=>({type:'Feature',geometry:{type:'Point',coordinates:[r[2],r[1]]},
-    properties:{bid:r[0],n:r[3],m:r[4],d:r[5],c:colorFor(r[4]),r:Math.min(14,3+Math.sqrt(r[3])*1.6)}}))});
+  clearHover();
+  map.getSource('b').setData({type:'FeatureCollection',features:rows.map(r=>({type:'Feature',id:r[0],geometry:{type:'Point',coordinates:[r[2],r[1]]},
+    properties:{bid:r[0],n:r[3],m:r[4],d:r[5],c:colorFor(r[4])}}))});
+  markSelection();
+}
+function markSelection(){
+  if(!mapReady)return;
   map.setFilter('b-sel',['==',['get','bid'],selected??-1]);
 }
 function renderLegend(){
-
-  $('legend').innerHTML=`<div class="ttl">${F.include_parking?'含車位總價':'扣除車位總價'}中位數（萬）</div>
+  $('legend').innerHTML=`<div class="ttl">總價中位數 <span>萬 · ${F.include_parking?'含車位':'扣除車位'}</span></div>
     <div class="ramp">${RAMP.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
     <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${fmt(b)}</span>`).join('')}</div>
-    <div class="note"><i style="width:6px;height:6px"></i><i style="width:11px;height:11px"></i>圓越大＝成交越多</div>`;
+    <div class="note"><i></i><i></i>圓越大，成交筆數越多</div>`;
 }
 
 /* =================== histogram =================== */
@@ -717,12 +500,12 @@ function renderHisto(h){
   const top=Math.max(1,...bins),p10=Math.pow(10,Math.floor(Math.log10(top))),nice=Math.ceil(top/p10)*p10;
   const bw=(W-pl-pr)/nb,y=v=>pt+(H-pt-pb)*(1-v/nice);
   const lo=F.price_min,hi=F.price_max??Infinity;
-  const acc=cssVar('--accent'),off=cssVar('--line-2');
+  const acc=cssVar('--accent'),off=cssVar('--bar');
   let s='';
   [0,nice/2,nice].forEach(t=>{s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" stroke="${cssVar('--line')}"/><text x="${pl-6}" y="${y(t)+3.5}" text-anchor="end">${t>=1000?(t/1000)+'k':t}</text>`});
-  bins.forEach((c,i)=>{const a=i*step,b=i===nb-1?Infinity:(i+1)*step,inR=b>lo&&a<hi,x=pl+i*bw+1,wd=Math.max(1,bw-2),h0=Math.max(0,H-pb-y(c)),r=Math.min(4,wd/2,h0);
-    // 上緣圓角 4px、底部貼齊基線
-    const path=h0<=0?'':`M${x},${H-pb}V${H-pb-h0+r}Q${x},${H-pb-h0} ${x+r},${H-pb-h0}H${x+wd-r}Q${x+wd},${H-pb-h0} ${x+wd},${H-pb-h0+r}V${H-pb}Z`;
+  bins.forEach((c,i)=>{const a=i*step,b=i===nb-1?Infinity:(i+1)*step,inR=b>lo&&a<hi,x=pl+i*bw+1,wd=Math.max(1,bw-2),h0=Math.max(0,H-pb-y(c));
+    const radius=Math.min(4,h0,wd/2),topY=y(c);
+    const path=h0<=0?'':`M${x},${H-pb}V${topY+radius}q0,-${radius} ${radius},-${radius}h${wd-2*radius}q${radius},0 ${radius},${radius}V${H-pb}Z`;
     s+=`<g class="bar" data-i="${i}"><rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent"/><path d="${path}" fill="${inR?acc:off}"/><title>${i===nb-1?`${fmt(a)} 萬以上`:`${fmt(a)}–${fmt(a+step)} 萬`}：${fmt(c)} 筆</title></g>`});
   for(let v=0;v<h.max_wan;v+=(W<480?2000:1000))s+=`<text x="${pl+(v/step)*bw}" y="${H-4}" text-anchor="${v===0?'start':'middle'}">${v===0?'0':fmt(v)}</text>`;
   s+=`<text x="${W-pr}" y="${H-4}" text-anchor="end">萬</text>`;
@@ -733,8 +516,13 @@ function renderHisto(h){
   if(!h.total){
     svg.innerHTML=`<text x="50%" y="50%" text-anchor="middle">其他條件下沒有成交，請放寬篩選</text>`;
   }
+  const info=$('bin-info');
+  const help=h.total?'點選長條，套用總價區間':'';
+  info.textContent=help;
   const bars=[...svg.querySelectorAll('.bar')];
   bars.forEach((bar,i)=>{
+    bar.onmouseenter=bar.onfocus=()=>{info.textContent=bar.getAttribute('aria-label')};
+    bar.onmouseleave=bar.onblur=()=>{info.textContent=svg.querySelector('.bar:focus')?.getAttribute('aria-label')||help};
     bar.setAttribute('role','button');
     bar.setAttribute('aria-label',bar.querySelector('title').textContent);
     bar.setAttribute('tabindex',i===Number(focusBin)?0:-1);
@@ -745,7 +533,7 @@ function renderHisto(h){
     };
   });
   if(focusBin!=null)bars[focusBin]?.focus({preventScroll:true});
-  $('histo-meta').innerHTML=`不限總價 · <b style="color:var(--ink)">${fmt(h.total)}</b> 筆・中位數 <b style="color:var(--ink)">${fmt(h.median_wan)}</b> 萬`;
+  updateReadout($('histo-meta'),`不限總價 · ${fmt(h.total)} 筆　中位數 <b>${fmt(h.median_wan)}</b> 萬`);
 }
 
 /* =================== refresh =================== */
@@ -761,29 +549,36 @@ function refresh(){
       rows=b.rows;lastHisto=h;pushMap();renderHisto(h);
       st.classList.remove('busy');
       st.innerHTML=`<span class="dot"></span><span><b>${fmt(b.tx_count)}</b> 筆</span><span><b>${fmt(b.building_count)}</b> 棟</span><span class="faint">${Math.round(performance.now()-t0)} ms</span>`;
-      $('stats').innerHTML=`<div class="stat"><div class="k">符合成交</div><div class="v">${fmt(b.tx_count)}<small>筆</small></div></div>
+      updateReadout($('stats'),`<div class="stat"><div class="k">符合成交</div><div class="v">${fmt(b.tx_count)}<small>筆</small></div></div>
         <div class="stat"><div class="k">建物</div><div class="v">${fmt(b.building_count)}<small>棟</small></div></div>
-        <div class="stat" style="grid-column:span 2"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數（不限總價・${fmt(h.total)} 筆）</div><div class="v">${fmt(h.median_wan)}<small>萬</small></div></div>`;
+        <div class="stat comparison"><div class="k">${F.include_parking?'含車位':'扣除車位'}總價中位數<small>不限總價 · ${fmt(h.total)} 筆</small></div><div class="v">${fmt(h.median_wan)}<small>萬</small></div></div>`);
       if(!b.tx_count)st.innerHTML='<span>沒有符合的成交，請放寬條件</span><button class="btn sm">重設</button>';
       if(!b.tx_count)st.querySelector('button').onclick=()=>$('reset').click();
       if(selected)openSheet(selected,true);
-    }catch(e){if(e.name!=='AbortError'){st.classList.remove('busy');st.innerHTML='<span class="err">更新失敗，結果未更新</span><button class="btn sm">重試</button>';st.querySelector('button').onclick=refresh}}
+    }catch(e){if(e.name!=='AbortError'){st.classList.remove('busy');$('stats').innerHTML='<span class="err">無法取得最新成交資料</span>';st.innerHTML='<span class="err">更新失敗，結果未更新</span><button class="btn sm">重試</button>';st.querySelector('button').onclick=refresh}}
   },220);
 }
 
 
 /* =================== building sheet =================== */
+function closeSheet(){
+  closeStreetView();
+  selected=null;
+  $('sheet').hidden=true;
+  markSelection();
+  map?.getCanvas().focus({preventScroll:true});
+}
 async function openSheet(bid,keep){
   if(!keep)closeStreetView();
-  selected=bid;pushMap();setDrawer(false);closePop();
+  selected=bid;markSelection();setDrawer(false);closePop();
   const el=$('sheet');
   function sheetState(failed){
     el.hidden=false;
     el.innerHTML=`<div class="sheet-head"><h2 role="status">${failed?'建物資料載入失敗':'正在讀取成交紀錄…'}</h2><span class="spacer"></span><button class="btn" id="sheet-close">關閉</button></div>${failed?'<button class="btn" id="retry-building">重試</button>':''}`;
-    $('sheet-close').onclick=()=>{selected=null;el.hidden=true;pushMap()};
+    $('sheet-close').onclick=closeSheet;
     if(failed)$('retry-building').onclick=()=>openSheet(bid);
   }
-  if(!keep){$('tip').hidden=true;sheetState(false)}
+  if(!keep){clearHover();sheetState(false);$('sheet-close').focus({preventScroll:true})}
   let b;
   try{b=await api(`/api/buildings/${bid}?`+qs())}catch(e){if(selected===bid)sheetState(true);return}
   if(selected!==bid)return;
@@ -801,7 +596,7 @@ async function openSheet(bid,keep){
   if(photos.length)media+=`<div class="carousel" id="carousel"><div class="frame"><img id="car-img" alt="私人照片"><button class="nav prev" id="car-prev" aria-label="上一張">‹</button><button class="nav next" id="car-next" aria-label="下一張">›</button></div>
       <div class="cap"><span id="car-cap"></span><span style="display:flex;gap:8px;align-items:center"><a id="car-src" target="_blank" rel="noopener noreferrer">來源</a><button class="btn sm danger" id="car-del">刪除</button></span></div>
       <div class="thumbs">${photos.map((p,i)=>`<img data-i="${i}" src="/api/admin/photos/${p.id}" alt="">`).join('')}</div></div>`;
-  if(b.listing_links.length)media+=b.listing_links.map(l=>`<div style="display:flex;gap:8px"><a class="card-link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span class="t"><span>${SC[l.scope]??''}物件</span>${l.matched_by==='auto'?'<small>自動比對，可能不準</small>':''}</span><span class="go">到 591 看 ↗</span></a>${PRIV()?`<button class="btn icon-btn danger" data-dellink="${l.id}" aria-label="刪除連結">✕</button>`:''}</div>`).join('');
+  if(b.listing_links.length)media+=b.listing_links.map(l=>`<div style="display:flex;gap:8px"><a class="card-link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span class="t"><span>${SC[l.scope]??''}物件</span>${l.matched_by==='auto'?'<small>自動比對，可能不準</small>':''}</span><span class="go">到 591 看 ↗</span></a>${PRIV()?`<button class="btn icon-btn danger" data-dellink="${l.id}" aria-label="刪除連結">×</button>`:''}</div>`).join('');
   if(!media)media='<div class="empty">暫無照片</div>';
   const ex=b.external||{};let ext='';
   if(ex.streetview){
@@ -824,8 +619,8 @@ async function openSheet(bid,keep){
         <div class="err" id="f-link-err"></div></form></div>`:'';
   const MAXROWS=300;
   const age=t=>t.age_years==null?'':(t.age_years<0?'新成屋':t.age_years.toFixed(0)+' 年');
-  const rowsHtml=txs.slice(0,MAXROWS).map(t=>`<tr class="${t.matches_filter?'':'dim'}"><td>${t.tx_date??'—'}</td><td>${t.floor_num??esc(t.floor??'')}${t.total_floors?'<span class="faint">/'+t.total_floors+'</span>':''}</td><td>${t.area_ex_parking_ping?.toFixed(1)??''}</td><td>${t.rooms??0}房${t.halls??0}廳${t.baths??0}衛</td>
-    <td>${wan(t.total_price)}</td><td>${wan(t.price_ex_parking)}</td><td>${t.unit_price_ping?(t.unit_price_ping/1e4).toFixed(1):'—'}</td><td>${age(t)}</td><td class="flags">${t.is_special?`<span class="badge sp" title="${esc(t.note)}">特殊</span> `:''}${t.is_cancelled?'<span class="badge sp">已解約</span> ':''}${t.tx_type==='預售屋'?'<span class="badge pre">預售</span>':''}</td></tr>`).join('');
+  const rowsHtml=txs.slice(0,MAXROWS).map(t=>`<tr class="${t.matches_filter?'':'dim'}"><td>${t.tx_date??'—'}</td><td>${wan(t.total_price)}</td><td>${wan(t.price_ex_parking)}</td><td>${t.floor_num??esc(t.floor??'')}${t.total_floors?'<span class="faint">/'+t.total_floors+'</span>':''}</td><td>${t.area_ex_parking_ping?.toFixed(1)??''}</td><td>${t.rooms??0}房${t.halls??0}廳${t.baths??0}衛</td>
+    <td>${t.unit_price_ping?(t.unit_price_ping/1e4).toFixed(1):'—'}</td><td>${age(t)}</td><td class="flags">${t.is_special?`<span class="badge sp" title="${esc(t.note)}">特殊</span> `:''}${t.is_cancelled?'<span class="badge sp">已解約</span> ':''}${t.tx_type==='預售屋'?'<span class="badge pre">預售</span>':''}</td></tr>`).join('');
   const preview={...b,transactions:[...b.transactions.slice(0,1),`…另 ${Math.max(0,b.transactions.length-1)} 筆`]};
   const leak=/photo/i.test(JSON.stringify(b));
   const leakTag=PRIV()?'<span class="pill">私人模式：含照片欄位</span>':(leak?'<span class="pill">⚠ 公開模式出現照片欄位</span>':'<span class="pill ok">公開模式：無照片欄位</span>');
@@ -833,7 +628,7 @@ async function openSheet(bid,keep){
   el.innerHTML=`<div class="sheet-head"><div style="flex:1;min-width:0"><h2>${esc(title)}</h2>
       ${title!==b.address?`<div class="addr"><span>${esc(b.address)}</span>${src?`<span class="tag src" title="${esc(src[1])}">${esc(src[0])}</span>`:''}</div>`:''}
       <div class="tags"><span class="tag">${b.city}${b.district}</span>${b.building_type?`<span class="tag">${esc(b.building_type.replace(/\(.*\)/,''))}</span>`:''}${b.total_floors?`<span class="tag">${b.total_floors} 層</span>`:''}<span class="tag">${comp}</span><span class="tag">${GEO_LABEL[geo]??'位置'}</span></div></div>
-      <button class="btn ghost icon-btn" id="sheet-close" aria-label="關閉">✕</button></div>
+      <button class="btn ghost icon-btn" id="sheet-close" aria-label="關閉">×</button></div>
     <div class="sheet-body">
       <div class="kpis"><div class="kpi"><div class="k">符合篩選</div><div class="v">${m.length}<span class="faint" style="font-weight:500;font-size:13px"> / ${txs.length} 筆</span></div></div>
         <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數</div><div class="v">${med?wan(med):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
@@ -841,12 +636,12 @@ async function openSheet(bid,keep){
       ${ext?`<div><div class="sec-title"><span>外觀與售屋</span></div><div class="stack">${ext}</div></div>`:''}
       <div><div class="sec-title"><span>照片與物件連結</span></div><div class="stack">${media}</div></div>${adminForms}
       <div><div class="sec-title"><span>成交紀錄</span><span>淡色＝不符篩選・價格：萬・單價：萬／坪</span></div>
-        <div class="tblwrap"><table class="tx"><thead><tr><th>日期</th><th>樓層</th><th>坪數</th><th>格局</th><th>含車位</th><th>扣除車位</th><th>單價</th><th>屋齡</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        <div class="tblwrap" tabindex="0" role="region" aria-label="成交紀錄，可橫向捲動"><table class="tx ${F.include_parking?'with-parking':'without-parking'}"><thead><tr><th>日期</th><th>含車位</th><th>扣除車位</th><th>樓層</th><th>坪數</th><th>格局</th><th>扣除車位單價</th><th>屋齡</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
         ${txs.length>MAXROWS?`<div class="hint" style="margin-top:6px">只列出最近 ${MAXROWS} 筆，共 ${fmt(txs.length)} 筆。</div>`:''}</div>
       <details class="api"><summary><span>API 回應預覽</span>${leakTag}</summary><pre>${esc(JSON.stringify(preview,null,2))}</pre></details>
     </div>`;
   el.hidden=false;
-  $('sheet-close').onclick=()=>{closeStreetView();selected=null;el.hidden=true;pushMap()};
+  $('sheet-close').onclick=closeSheet;
   if(!keep)$('sheet-close').focus({preventScroll:true});
   if($('btn-sv'))$('btn-sv').onclick=()=>openStreetView(ex.streetview.lat,ex.streetview.lng,title);
   if(photos.length){let ci=0;const show=i=>{ci=(i+photos.length)%photos.length;const p=photos[ci];$('car-img').src=`/api/admin/photos/${p.id}`;
@@ -891,7 +686,7 @@ document.addEventListener('keydown',e=>{
   if(curPop){finishPop();return}
   if($('side').classList.contains('open')){setDrawer(false);$('btn-side').focus();return}
   if($('svpanel')){closeStreetView();return}
-  if(selected){selected=null;$('sheet').hidden=true;pushMap()}
+  if(selected)closeSheet()
 });
 
 /* =================== auth =================== */
@@ -918,10 +713,11 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
 /* =================== boot =================== */
 (async()=>{
   buildSide();syncSide();renderLegend();
-  new ResizeObserver(()=>{map?.resize();if(lastHisto)renderHisto(lastHisto)}).observe($('map'));
+  new ResizeObserver(()=>map?.resize()).observe($('map'));
+  new ResizeObserver(()=>{if(lastHisto)renderHisto(lastHisto)}).observe($('histo-svg'));
   $('map-error').querySelector('button').onclick=()=>location.reload();
   try{[META,ME,CONFIG]=await Promise.all([api('/api/meta'),api('/api/me'),api('/api/config')])}
-  catch(e){$('status').innerHTML='<span class="err">無法連線</span><button class="btn sm">重新整理</button>';$('status').querySelector('button').onclick=()=>location.reload();return}
+  catch(e){$('stats').innerHTML='<span class="err">無法取得成交資料，請重新整理</span>';$('status').classList.remove('busy');$('status').innerHTML='<span class="err">無法連線</span><button class="btn sm">重新整理</button>';$('status').querySelector('button').onclick=()=>location.reload();return}
   $('date-range').textContent=`實價登錄 2012-08 至 ${META.date_max}`;
   renderAuth();renderBar();
   try{initMap()}catch{$('map-error').hidden=false}
