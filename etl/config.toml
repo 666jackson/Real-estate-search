@@ -5,11 +5,17 @@
 keywords = [
   "親友", "特殊關係", "急買急賣", "瑕疵", "含增建",
   "毛胚", "債權債務", "政府機關", "公司間",
+  # 2026-12 additions: family / partial-share / co-construction deals that are not market prices
+  "親等", "等親", "親屬", "關係人", "合建", "持分", "評定現值", "贈與", "法拍", "祭祀",
 ]
 
 [units]
 sqm_per_ping = 3.3058
 
 [sanity]
+# price/area sanity: below these the row is flagged special (data-entry or non-market deal)
+min_unit_price_ping = 30000      # 元/坪
+min_special_area_ping = 3.0      # 扣車位面積（坪）
+relative_unit_floor = 0.25       # 單價 < 同區同年一般交易中位數 × 此值 → 特殊（etl/respecial.py）
 max_total_floors = 120   # 超過視為無法解析（台北 101 為 101 層）
 min_area_ex_parking_ping = 1.0   # 扣車位後面積小於此值 → 每坪單價設 NULL（多為純車位交易；也避免浮點誤差除以近 0）

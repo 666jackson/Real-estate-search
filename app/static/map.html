@@ -7,24 +7,22 @@
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="ledger.css">
 <link rel="preload" href="fonts/notosanstc-vf.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/MonaSans-VF.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="bg/taipei-1.webp" as="image" fetchpriority="high">
+<link rel="preload" href="fonts/instrumentserif-r.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="video/taipei-poster.webp" as="image">
 <link rel="stylesheet" href="atlas.css">
 <link rel="stylesheet" href="chat.css">
-<script defer src="scenery.js"></script>
 <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
 </head>
 <body>
-<div id="scenery" aria-hidden="true">
-  <img src="bg/taipei-1.webp" fetchpriority="high" alt="">
-  <img decoding="async" fetchpriority="low" alt="">
+<div class="film" aria-hidden="true">
+  <video id="city-film" poster="video/taipei-poster.webp" muted playsinline preload="none" disablepictureinpicture></video>
 </div>
 <div class="app" id="app">
   <header class="top">
     <div class="brand">
       <h1><a class="wordmark" href="/"><img src="mark.svg" alt="">Skyline Ledger</a></h1>
-      <small>大台北實價登錄・總價地圖</small>
+      <small>大台北實價登錄總價地圖</small>
     </div>
     <div class="spacer"></div>
     <div class="tools">
@@ -55,9 +53,8 @@
         <div id="conversation">
           <div id="thread" role="log" aria-live="polite" tabindex="0" aria-label="對話紀錄">
             <div id="welcome">
-              <img src="mark.svg" width="40" height="40" alt="">
               <h2>想在哪裡找家？</h2>
-              <p>告訴我地點和總價預算，<br>一起看附近的實價登錄。</p>
+              <p>輸入地點和總價預算，查看附近的成交紀錄。</p>
               <div class="prompts" id="starters">
                 <button>板橋 1,500 萬內的兩房</button>
                 <button>大安森林公園附近有哪些三房？</button>
@@ -154,15 +151,12 @@
     </section>
   </div>
   <footer class="side-foot">
-      <div class="photo-line">
-        <button id="pause-bg" type="button" hidden aria-label="暫停背景輪播" title="暫停背景輪播">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10m6-10v10"/><path d="M6 4l9 6-9 6Z"/></svg>
+      <div class="byline" hidden>
+        <button type="button" id="play" hidden aria-label="暫停背景影片">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4h3v12H5zm7 0h3v12h-3z"/><path d="M6 3v14l11-7z"/></svg>
         </button>
-        <div id="photo-credit" hidden>
-          <div><b id="place"></b> <span id="author"></span></div>
-          <div><a id="licence" target="_blank" rel="noopener"></a>
-            <a id="commons" target="_blank" rel="noopener">Wikimedia Commons</a></div>
-        </div>
+        <span id="author"></span>
+        <button type="button" id="film-details" aria-expanded="false" aria-controls="video-credit">影片授權</button>
       </div>
       <div class="sources"><span class="source-text">
         <b>資料出處</b> <span id="date-range"></span>
@@ -174,6 +168,7 @@
         以上依<a href="https://data.gov.tw/license" target="_blank" rel="noopener">政府資料開放授權條款－第1版</a>使用。
         <span>資料來自政府開放資料，可能有誤差；位置為近似定位，僅供參考，不代表政府機關立場。</span></span>
       </div>
+      <ol id="video-credit" hidden aria-label="影片作者、出處及授權"></ol>
   </footer>
 </div>
 
@@ -190,6 +185,7 @@
 </dialog>
 
 <script src="prices.js"></script>
+<script src="film.js"></script>
 <script src="city3d.js"></script>
 <script src="chat.js"></script>
 <script>
@@ -670,7 +666,8 @@ function initMap(){
     F.zone=[];drill.level=1;changed();
   });
   map.on('mouseout',clearHover);
-  map.on('movestart',clearHover);
+  map.on('movestart',()=>{clearHover();backgroundFilm.setMoving(true)});
+  map.on('moveend',()=>backgroundFilm.setMoving(false));
   map.on('click',e=>{
     if(!mapReady)return;
     const touch=e.originalEvent.pointerType==='touch'||e.originalEvent.sourceCapabilities?.firesTouchEvents||matchMedia('(any-pointer: coarse)').matches||innerWidth<=900;

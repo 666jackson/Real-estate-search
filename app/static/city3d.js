@@ -320,8 +320,8 @@ class CityView {
         tip.style.top=Math.max(4,Math.min(pos.y-h/2,canvas.clientHeight-h-4))+'px';
       });
     },types.MOUSE_MOVE);
-    camera.moveStart.addEventListener(()=>{this.moving=true;this.clearHover()});
-    camera.moveEnd.addEventListener(()=>{this.moving=false;declutter()});
+    camera.moveStart.addEventListener(()=>{this.moving=true;backgroundFilm.setMoving(true);this.clearHover()});
+    camera.moveEnd.addEventListener(()=>{this.moving=false;backgroundFilm.setMoving(false);declutter()});
     canvas.onpointerleave=()=>{
       cancelAnimationFrame(this.pendingFrame);
       this.pendingFrame=0;
@@ -346,6 +346,7 @@ class CityView {
   }
 
   destroy(){
+    if(this.moving)backgroundFilm.setMoving(false);
     this.closed=true;
     clearTimeout(this.timeout);clearTimeout(this.logTimer);
     cancelAnimationFrame(this.pendingFrame);

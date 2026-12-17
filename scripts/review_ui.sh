@@ -71,11 +71,12 @@ if grep -rq '3dtiles.nlsc.gov.tw' app/static; then
   grep -rq '三維建物' app/static && ok "3D：國土測繪中心三維建物出處存在" || bad "3D：缺少「三維建物：內政部國土測繪中心」出處"
 fi
 
-# 10. background photo attribution (CC BY / CC BY-SA require visible credit)
-if [ -f app/static/bg/credits.json ]; then
-  grep -rqE 'bg/credits\.json' app/static --include=*.html --include=*.js \
-    && ok "背景照片：作者／授權標示有載入" || bad "背景照片：未顯示 credits.json 的作者與授權"
-fi
+# 10. background media attribution (photos CC BY/BY-SA, videos Pexels/Pixabay credited)
+for f in bg/credits.json video/credits.json; do
+  [ -f app/static/$f ] || continue
+  grep -rqF "$f" app/static --include=*.html --include=*.js \
+    && ok "背景影像：$f 作者／授權有載入" || bad "背景影像：未顯示 $f 的作者與授權"
+done
 # 11. font licences shipped with fonts
 for f in app/static/fonts/*.woff2; do :; done
 ls app/static/fonts/OFL*.txt >/dev/null 2>&1 && ok "字型：OFL 授權檔存在" || bad "字型：缺少 OFL 授權檔"

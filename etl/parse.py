@@ -35,6 +35,8 @@ SQM_PER_PING: float = CONFIG["units"]["sqm_per_ping"]
 SPECIAL_KEYWORDS: list[str] = CONFIG["special"]["keywords"]
 MAX_FLOORS: int = CONFIG["sanity"]["max_total_floors"]
 MIN_AREA_EX: float = CONFIG["sanity"]["min_area_ex_parking_ping"]
+MIN_UNIT_PRICE: float = CONFIG["sanity"]["min_unit_price_ping"]
+MIN_SPECIAL_AREA: float = CONFIG["sanity"]["min_special_area_ping"]
 
 CITY = {"a": "台北市", "f": "新北市"}
 TX_TYPE = {"a": "買賣", "b": "預售屋"}
@@ -173,6 +175,13 @@ def is_special_note(note: str) -> bool:
     return any(k in note for k in SPECIAL_KEYWORDS)
 
 
+def is_special_row(note: str | None, unit: float | None, area_ex: float | None) -> bool:
+    """Keyword in the remark, or a price/area that cannot be a normal whole-unit market sale."""
+    return (is_special_note(note or "")
+            or (unit is not None and unit < MIN_UNIT_PRICE)
+            or (area_ex is not None and area_ex < MIN_SPECIAL_AREA))
+
+
 def publish_date(batch: str) -> dt.date:
     """批次的發布先後：季資料 = 該季結束後的第一天；本期資料 = 建置日期。"""
     m = re.match(r"^(\d{2,3})S([1-4])$", batch)
@@ -254,7 +263,7 @@ def transform(r: dict[str, str], city_code: str, type_code: str, source: str, st
     bkey_addr = akey if "|" not in akey else f"{akey}|{project}"  # 無門牌號的預售屋：加建案名稱區分
     building_key = f"{bkey_addr}|{total_floors or ''}|{completed_ym}"
     note = half(r.get("備註"))
-    special = is_special_note(note)
+    special = is_special_row(note, unit, area_ex)
     cancelled = bool(half(r.get("解約情形")))
     st.inc("is_special", special)
     st.inc("is_cancelled", cancelled)

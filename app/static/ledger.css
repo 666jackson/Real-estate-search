@@ -1,43 +1,77 @@
 @font-face{
-  font-family:"Mona Sans";src:url("fonts/MonaSans-VF.ttf") format("truetype");
-  font-weight:200 900;font-stretch:75% 125%;font-display:swap;
+  font-family:"Instrument Serif";src:url("fonts/instrumentserif-r.woff2") format("woff2");
+  font-weight:400;font-display:swap;
 }
 @font-face{
-  font-family:"Geist";src:url("fonts/geist-vf.woff2") format("woff2");
-  font-weight:100 900;font-display:swap;
-}
-@font-face{
-  font-family:"Geist Mono";src:url("fonts/geistmono-vf.woff2") format("woff2");
-  font-weight:100 900;font-display:swap;
+  font-family:"Instrument Sans";src:url("fonts/instrumentsans-vf.woff2") format("woff2");
+  font-weight:400 700;font-stretch:75% 100%;font-display:swap;
 }
 @font-face{
   font-family:"Noto Sans TC VF";src:url("fonts/notosanstc-vf.woff2") format("woff2");
   font-weight:100 900;font-display:swap;
 }
 :root{
+  color-scheme:light;
   --tc:"Noto Sans TC VF","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;
-  --sans:"Geist",var(--tc);
-  --display:"Mona Sans","Geist",var(--tc);
-  --mono:"Geist Mono",var(--tc);
-  --honey:#ffcb94;
-  --spring:cubic-bezier(.19,1.32,.36,1);
-  --settle:cubic-bezier(.16,1,.3,1);
+  --sans:"Instrument Sans",var(--tc);
+  --title:"Instrument Serif","Times New Roman",serif;
+  --canvas:#f5f8fc;--surface:#fff;--wash:#eff3f8;--map:#e8edee;
+  --ink:#122c43;--secondary:#304b63;--muted:#51677a;
+  --line:#dae2eb;--rule:#798da2;--edge-line:#d5dfe9;--bar:#798da4;
+  --accent:#1556be;--action:#1556be;--on-accent:#fff;--active:#0b429c;--tint:#e8f1ff;
+  --seal:#a43425;--warning:#fff3eb;--chip-line:#b9d2fa;--success:#126e55;--control-face:#f6f9fd;
+  --shadow:0 1px 3px #0a284516,0 5px 18px #0a28451a;
+  --lift:0 2px 5px #09274717,0 12px 40px #0927472a;
+  --ring:0 0 0 3px #1556be28;
+  --settle:cubic-bezier(.2,.8,.25,1);
+  --spring:cubic-bezier(.22,1.2,.4,1);
+  -webkit-font-smoothing:antialiased;
+  line-break:strict;
 }
+h1,h2,h3{text-wrap:balance}
+p,li{text-wrap:pretty}
+::selection{background:var(--tint);color:var(--active)}
 .wordmark{
-  display:inline-flex;align-items:center;gap:10px;color:white;text-decoration:none;
-  font:660 18px/1.15 var(--display);font-stretch:112%;letter-spacing:-.045em;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;
+  font:400 30px/1 var(--title);letter-spacing:-.025em;white-space:nowrap;
 }
-.wordmark img{width:1.75em;height:1.75em}
+.wordmark img{width:1em;height:1em}
+.wordmark:hover{color:var(--accent)}
 .launch{
-  flex:none;border:0;display:grid;place-items:center;background:var(--honey);color:#201812;
-  border-radius:50%;width:44px;height:44px;cursor:pointer;
-  transition:transform .35s var(--spring),background .2s;
+  flex:none;border:0;display:grid;place-items:center;background:var(--action);color:var(--on-accent);
+  border-radius:12px;width:44px;height:44px;cursor:pointer;
+  transition:transform .15s var(--settle),background-color .15s;
 }
-.launch svg{width:23px;height:23px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;transition:transform .4s var(--spring)}
-.launch:enabled:hover{background:#ffe0be}
-.launch:enabled:hover svg{transform:translateY(-2px)}
-.launch:enabled:active{transform:scale(.92)}
+.launch svg{width:23px;height:23px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;transition:transform .2s var(--spring)}
+.launch:enabled:hover{background:var(--active)}
+.launch:enabled:active{transform:scale(.96)}
+/* 播放畫面獨立於所有文字層。署名和操作鍵都有實色底。 */
+.film,.film video{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.film{background:var(--canvas);overflow:hidden}
+.film video{object-fit:cover}
+.byline{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--secondary);background:var(--surface);font-weight:500}
+#play,#film-details{padding:0;border:none;background:none;color:inherit;cursor:pointer;font:inherit}
+#play{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:9px}
+#play svg{width:18px;height:18px;stroke:none;fill:currentColor}
+#play:hover{color:var(--accent);background:var(--tint)}
+#play[data-paused=true] path:first-child,#play:not([data-paused=true]) path+path{display:none}
+#author{overflow-wrap:anywhere}
+.byline a,#film-details{flex:none;text-decoration:none;color:var(--accent);display:flex;align-items:center;min-height:40px}
+.byline a:hover,#film-details:hover{text-decoration:underline;text-underline-offset:3px}
+#video-credit{list-style:none;counter-reset:clip;margin:0;padding:0;display:grid;gap:0 32px;grid-template-columns:repeat(2,minmax(0,1fr));font-variant-numeric:tabular-nums}
+#video-credit li{counter-increment:clip;display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+#video-credit li::before{content:counter(clip,decimal-leading-zero);font-size:12px;color:var(--muted)}
+#video-credit li a:last-child{margin-left:auto}
+#video-credit a{color:var(--secondary);text-underline-offset:3px;text-decoration-color:var(--rule)}
+#video-credit li[aria-current] a:first-child,#video-credit a:hover{color:var(--accent)}
+#video-credit a:first-child{font-weight:600}
+#video-credit a:focus-visible{outline-offset:0}
+@media(pointer:coarse){#play{width:44px;height:44px}#film-details,.byline a{min-height:44px}}
+@media(max-width:700px){#video-credit{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+  .launch:enabled:hover svg{transform:translateY(-2px)}
+}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
-  .launch:enabled:hover svg{transform:none}
+  .launch:enabled:active{transform:none}
 }
