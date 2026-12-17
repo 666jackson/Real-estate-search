@@ -11,6 +11,9 @@ FONTS = {  # source file -> output name (subset + woff2). All OFL; none of these
     "NotoSansTC-VF.ttf": "notosanstc-vf.woff2",           # variable wght 100-900
     "ChironGoRoundTC-VF.ttf": "chirongoround-vf.woff2",   # variable wght
     "Geist-VF.ttf": "geist-vf.woff2", "GeistMono-VF.ttf": "geistmono-vf.woff2",
+    "InstrumentSans-VF.ttf": "instrumentsans-vf.woff2", "BricolageGrotesque-VF.ttf": "bricolage-vf.woff2",
+    "Manrope-VF.ttf": "manrope-vf.woff2", "InstrumentSerif-Regular.ttf": "instrumentserif-r.woff2",
+    "InstrumentSerif-Italic.ttf": "instrumentserif-i.woff2", "Huninn-Regular.ttf": "huninn-r.woff2",  # Huninn = jf 粉圓 (TC rounded)
 }
 # Mona Sans declares Reserved Font Name "Mona": shipped byte-for-byte unmodified (no subsetting / conversion).
 COPY_AS_IS = {"MonaSans-VF.ttf": "MonaSans-VF.ttf"}
@@ -36,6 +39,7 @@ for src, dst in FONTS.items():
     print(f"{dst}: {(OUT / dst).stat().st_size // 1024} KB")
 for src, dst in COPY_AS_IS.items():
     shutil.copy(RAW / src, OUT / dst); print(f"{dst}: copied unmodified")
-for lic in ("OFL-NotoSansTC.txt", "OFL-ChironGoRoundTC.txt", "OFL-Geist.txt", "OFL-MonaSans.txt"):
+for lic in ("OFL-NotoSansTC.txt", "OFL-ChironGoRoundTC.txt", "OFL-Geist.txt", "OFL-MonaSans.txt", "OFL-InstrumentSans.txt",
+            "OFL-BricolageGrotesque.txt", "OFL-Manrope.txt", "OFL-InstrumentSerif.txt", "OFL-Huninn.txt"):
     shutil.copy(RAW / lic, OUT / lic)
 print(f"{len(text)} chars")
