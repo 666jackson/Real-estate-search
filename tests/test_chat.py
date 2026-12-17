@@ -60,7 +60,7 @@ def test_filters_stats_match_buildings_api(kb):
     f = {"district": ["大安區"], "price_min": 1000, "price_max": 2000, "rooms": [2]}
     flt = chat.to_filters(f)
     con = connect()
-    stats, bids, bbox = chat.compute(con, flt)
+    stats, live, bbox = chat.compute(con, flt); bids = set(live)
     with TestClient(app) as c:
         r = c.get("/api/buildings", params={"district": "大安區", "price_min": 1000, "price_max": 2000, "rooms": 2}).json()
     assert stats["tx_count"] == r["tx_count"] and stats["building_count"] == r["building_count"]
@@ -71,7 +71,7 @@ def test_filters_stats_match_buildings_api(kb):
 def test_retrieve_respects_filters(kb):
     con = connect()
     flt = chat.to_filters({"district": ["大安區"], "zone": ["捷運大安站"], "price_min": 1000, "price_max": 2000})
-    _, bids, _ = chat.compute(con, flt)
+    _, live, _ = chat.compute(con, flt); bids = set(live)
     ids = chat.retrieve(con, kb, "捷運大安站 兩房", flt, bids)
     assert any(kb.kind[i] == "zone" and kb.zone[i] == "捷運大安站" for i in ids)
     assert any(kb.kind[i] == "building" for i in ids)
@@ -85,3 +85,14 @@ def test_chips_and_public_safety():
     labels = [x["label"] for x in c]
     assert "大安" in labels and "總價 2,000 萬內（扣車位）" in labels and "3 房、4 房以上" in labels
     assert "photo" not in str(c)
+
+
+def test_retrieve_stays_in_district_with_shared_zone_names(kb):
+    """Zones like 捷運信義安和站 exist in several districts; only the chosen district's chunks may appear."""
+    con = connect()
+    zones = chat.mrt_zones(kb, ["大安區"])
+    assert "捷運大安站" in zones and all(z.startswith("捷運") for z in zones)
+    flt = chat.to_filters({"district": ["大安區"], "zone": zones, "price_max": 2000, "rooms": [3]})
+    _, live, _ = chat.compute(con, flt)
+    for i in chat.retrieve(con, kb, "大安區捷運站附近三房", flt, set(live)):
+        assert kb.kind[i] == "guide" or kb.district[i] == "大安區"

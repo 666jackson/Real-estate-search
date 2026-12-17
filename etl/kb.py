@@ -265,7 +265,7 @@ def embed_texts(texts, batch=64):
     out = []
     with httpx.Client(timeout=300) as cl:
         for i in range(0, len(texts), batch):
-            r = cl.post(f"{OLLAMA}/api/embed", json={"model": EMBED_MODEL, "input": texts[i:i + batch], "keep_alive": "5m"})
+            r = cl.post(f"{OLLAMA}/api/embed", json={"model": EMBED_MODEL, "input": texts[i:i + batch], "keep_alive": "5m", "options": {"num_ctx": 1024}})
             r.raise_for_status()
             out.extend(r.json()["embeddings"])
             if i // batch % 50 == 0:

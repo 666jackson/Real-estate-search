@@ -234,7 +234,7 @@ const assistant = (() => {
     const total = chat ? fmt(data.median_wan)+' 萬' : $('price-readout').textContent;
     primary.append(element('strong','',total), element('small','',basis));
     const detail = element('div','summary-detail',fmt(data.tx_count)+' 筆 · '+fmt(data.building_count)+' 棟');
-    if (chat) detail.append(element('span','','單價中位數 '+fmt(data.median_unit_wan)+' 萬／坪（扣除車位）'));
+    if (chat) detail.append(element('span','','單價中位數 '+fmt(data.median_unit_wan)+' 萬／坪（'+basis+'）'));
     $('stats').replaceChildren(primary,detail);
   }
   function visit(item) {
