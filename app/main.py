@@ -27,6 +27,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="大台北實價登錄總價地圖", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=1)  # 等級 9 壓 6.8MB 要 0.8s；等級 1 只要 0.05s
+
+
+@app.middleware("http")
+async def revalidate_static(request: Request, call_next):
+    """Front-end code and data change often: make browsers revalidate (ETag/304) instead of using a stale
+    cached copy. Large media (video, fonts) keep normal caching."""
+    resp = await call_next(request)
+    path = request.url.path
+    if not path.startswith("/api/") and not path.endswith((".mp4", ".webp", ".woff2", ".png", ".jpg", ".svg", ".ttf")):
+        resp.headers.setdefault("Cache-Control", "no-cache")
+    return resp
 app.include_router(api_transactions.router)
 app.include_router(api_buildings.router)
 app.include_router(api_admin.router)

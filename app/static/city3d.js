@@ -23,6 +23,19 @@ function loadCesium(){
 }
 
 // EPSG:3826，單位為公尺。40 m 小於格寬，只需查本格和周圍八格。
+// NLSC volumes carry TWD97 TM2 centroids (CENT_E_97/N_97); inverse of app/twd97.py (round trip < 1 mm).
+function twd97ToLngLat(x,y){
+  const a=6378137,b=6356752.314245,lon0=121*Math.PI/180,k0=0.9999,e=Math.sqrt(1-b*b/(a*a)),e2=e*e/(1-e*e);
+  x-=250000;
+  const mu=y/k0/(a*(1-e**2/4-3*e**4/64-5*e**6/256)),e1=(1-Math.sqrt(1-e*e))/(1+Math.sqrt(1-e*e));
+  const fp=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1**2/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu);
+  const s=Math.sin(fp),c=Math.cos(fp),t=Math.tan(fp),C1=e2*c*c,T1=t*t,w=1-e*e*s*s;
+  const R1=a*(1-e*e)/Math.pow(w,1.5),N1=a/Math.sqrt(w),D=x/(N1*k0);
+  const lat=fp-(N1*t/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*e2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-3*C1*C1-252*e2)*D**6/720);
+  const lon=lon0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*D**5/120)/c;
+  return [lon*180/Math.PI,lat*180/Math.PI];
+}
+
 function priceGrid(rows){
   const cells=new Map(),key=(x,y)=>x*1000000+y;
   for(const row of rows){
@@ -242,10 +255,14 @@ class CityView {
     if(this.pendingBid!==b.bid||this.closed||!this.viewer||document.hidden)return;
     this.pendingBid=null;
     if(!Number.isFinite(b.lng)||!Number.isFinite(b.lat))return;
-    // Only the DB position and NLSC BUILD_H (or DB floors) define this ENU frame.
-    // No terrain/photogrammetry queries, even for the initial flight.
-    const h=this.heights.get(b.bid)||Math.max(0,Number(b.total_floors)||0)*3;
-    const origin=Cesium.Cartesian3.fromDegrees(b.lng,b.lat,h*.5);
+    this.orbitAt(b.lng,b.lat,this.heights.get(b.bid)||Math.max(0,Number(b.total_floors)||0)*3);
+  }
+
+  // Only our data (DB position, or the NLSC centroid) and NLSC BUILD_H / DB floors define this ENU frame.
+  // No terrain/photogrammetry queries, even for the initial flight.
+  orbitAt(lng,lat,h){
+    const b={lng,lat};
+    const origin=Cesium.Cartesian3.fromDegrees(lng,lat,h*.5);
     this.orbit={
       frame:Cesium.Transforms.eastNorthUpToFixedFrame(origin),
       heading:this.viewer.camera.heading,pitch:Cesium.Math.toRadians(-25),
@@ -396,12 +413,21 @@ class CityView {
       if(this.updating)return null;
       const top=this.features.get(scene.pick(pos));
       if(top||!this.google||!deep)return top;
-      for(const hit of scene.drillPick(pos,4)){const item=this.features.get(hit);if(item?.row)return item}
-      return null;
+      let any=null;
+      for(const hit of scene.drillPick(pos,4)){const item=this.features.get(hit);if(item?.row)return item;any??=item}
+      return any;
     };
     const select=pos=>{
       const item=pick(pos,true);
-      if(item?.row){this.clearHover();openSheet(item.row[0])}
+      if(item?.row){this.clearHover();openSheet(item.row[0]);return}
+      if(!item)return;
+      const [lng,lat]=twd97ToLngLat(item.e,item.n);
+      if(!Number.isFinite(lng)||!Number.isFinite(lat))return;
+      this.clearHover();
+      if(selected!=null)closeSheet();
+      this.endOrbit();
+      this.orbitAt(lng,lat,Number(item.feature.getProperty('BUILD_H'))||30);
+      this.orbitControl();
     };
     const types=Cesium.ScreenSpaceEventType;
     handler.removeInputAction(types.LEFT_DOUBLE_CLICK);
@@ -414,15 +440,17 @@ class CityView {
         if(this.moving)return;
         const item=pick(pos,true);
         if(item!==this.hover)this.clearHover();
-        if(!item?.row)return;
+        if(!item)return;
         const tip=$('tip');
         if(!this.hover){
           this.hover=item;
-          item.feature.color=Cesium.Color.lerp(item.color,Cesium.Color.WHITE,.32,new Cesium.Color());
+          item.feature.color=Cesium.Color.lerp(item.color,Cesium.Color.WHITE,.32,new Cesium.Color()).withAlpha(Math.max(item.color.alpha,.6));
           scene.requestRender();
           canvas.style.cursor='pointer';
-          tip.innerHTML=`<span>${F.include_parking?'含車位':'扣除車位'}總價中位數</span>
-            <div><b>${fmt(item.row[4])}</b> 萬 · ${fmt(item.row[3])} 筆</div><span>鄰近成交建物 · 點選看明細</span>`;
+          const floors=Number(item.feature.getProperty('BUILD_H'))>0?`約 ${Math.round(Number(item.feature.getProperty('BUILD_H')))} 公尺高 · `:'';
+          tip.innerHTML=item.row?`<span>${F.include_parking?'含車位':'扣除車位'}總價中位數</span>
+            <div><b>${fmt(item.row[4])}</b> 萬 · ${fmt(item.row[3])} 筆</div><span>鄰近成交建物 · 點選看明細並環繞</span>`
+            :`<span>這棟沒有符合目前條件的成交</span><div>${floors}國土測繪中心建物</div><span>點選環繞觀看</span>`;
           tip.hidden=false;
         }
         const w=tip.offsetWidth,h=tip.offsetHeight;
