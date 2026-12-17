@@ -1021,7 +1021,7 @@ async function openSheet(bid,keep){
   const us=m.map(t=>t.unit_price_ping).filter(x=>x).sort((a,c)=>a-c);const umed=us.length?us[(us.length-1)>>1]:null;
   const presale=txs.some(t=>t.tx_type==='預售屋');
   const geo=(b.geo_source||'').split(':')[1]?.split('_')[0];
-  const comp=b.completed_date?b.completed_date.slice(0,4)+' 年完工':(presale?'預售屋':'完工年不詳');
+  const comp=b.completed_date?b.completed_date.slice(0,4)+' 年完工・屋齡 '+(b.age_now<1?'未滿 1':Math.floor(b.age_now))+' 年':(presale?'預售屋':'完工年不詳');
   const title=b.project_name||b.community_name||b.address;
   const photos=b.photos??[];
   const SC={same_unit:'本戶',same_community:'同社區其他物件'};
@@ -1069,7 +1069,7 @@ async function openSheet(bid,keep){
       ${ext?`<div><div class="sec-title"><span>外觀與售屋</span></div><div class="stack">${ext}</div></div>`:''}
       <div><div class="sec-title"><span>照片與物件連結</span></div><div class="stack">${media}</div></div>${adminForms}
       <div><div class="sec-title"><span>成交紀錄</span><span>淡色＝不符篩選・價格：萬・單價：萬／坪</span></div>
-        <div class="tblwrap" tabindex="0" role="region" aria-label="成交紀錄，可橫向捲動"><table class="tx ${F.include_parking?'with-parking':'without-parking'}"><thead><tr><th>日期</th><th>含車位</th><th>扣除車位</th><th>樓層</th><th>坪數</th><th>格局</th><th>扣除車位單價</th><th>屋齡</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        <div class="tblwrap" tabindex="0" role="region" aria-label="成交紀錄，可橫向捲動"><table class="tx ${F.include_parking?'with-parking':'without-parking'}"><thead><tr><th>日期</th><th>含車位</th><th>扣除車位</th><th>樓層</th><th>坪數</th><th>格局</th><th>扣除車位單價</th><th title="成交當時的屋齡；建物目前屋齡見上方">成交時屋齡</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
         ${txs.length>MAXROWS?`<div class="hint" style="margin-top:6px">只列出最近 ${MAXROWS} 筆，共 ${fmt(txs.length)} 筆。</div>`:''}</div>
       <details class="api"><summary><span>API 回應預覽</span>${leakTag}</summary><pre>${esc(JSON.stringify(preview,null,2))}</pre></details>
     </div>`;

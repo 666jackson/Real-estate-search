@@ -35,9 +35,7 @@ def keyword_591(address: str | None, project: str | None, district: str | None) 
 def links_for(city: str, district: str | None, address: str | None, project: str | None,
               lat: float | None, lng: float | None) -> dict:
     out: dict = {}
-    kw = keyword_591(address, project, district)
-    if kw and city in REGION_591:
-        out["search_591"] = {"url": SEARCH_591.format(region=REGION_591[city], kw=quote(kw)), "keyword": kw}
+    # 591 search links removed (2026-12-17, user request); keyword_591 kept for admin tooling only
     if lat is not None and lng is not None:
         out["streetview"] = {
             "url": f"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={lat:.6f},{lng:.6f}",

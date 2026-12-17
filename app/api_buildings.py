@@ -1,6 +1,7 @@
 """/api/buildings、/api/buildings/{bid}"""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sqlite3
 from collections import defaultdict
@@ -17,6 +18,14 @@ from app.twd97 import to_twd97
 from app.filters import Filters, get_filters
 
 router = APIRouter()
+
+
+def age_now(completed: str | None) -> float | None:
+    """目前屋齡（年）= 今天 − 建築完成年月；同一棟所有成交相同。未完工 → 0。"""
+    if not completed:
+        return None
+    d = dt.date.fromisoformat(completed[:10])
+    return max(0.0, round((dt.date.today() - d).days / 365.2425, 1))
 
 
 def _median_low(v: list[int]) -> int:
@@ -121,7 +130,7 @@ def building(bid: int, request: Request, f: Filters = Depends(get_filters), con:
     body = {
         "bid": b["bid"], "building_key": b["building_key"], "city": b["city"], "district": b["district"],
         "address": b["address_display"], "lat": b["lat"], "lng": b["lng"], "geo_source": b["geo_source"],
-        "building_type": b["building_type"], "total_floors": b["total_floors"], "completed_date": b["completed_date"],
+        "building_type": b["building_type"], "total_floors": b["total_floors"], "completed_date": b["completed_date"], "age_now": age_now(b["completed_date"]),
         "project_name": b["project_name"], "community_name": community, "community_source": nm[1] if nm else None,
         "transactions": tx, "listing_links": links,
         "external": links_for(b["city"], b["district"], b["address_display"], b["project_name"] or community, b["lat"], b["lng"]),

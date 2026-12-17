@@ -1,6 +1,7 @@
 """篩選參數 → SQL WHERE（/api/transactions、/api/buildings、/api/stats/* 共用）。"""
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass, field
 
@@ -8,6 +9,13 @@ from fastapi import Query
 
 # 建物型態篩選用前綴比對：原始值如「住宅大樓(11層含以上有電梯)」
 BUILDING_TYPES = ["住宅大樓", "華廈", "公寓", "套房", "透天厝", "店面", "辦公商業大樓", "廠辦", "工廠", "其他"]
+
+
+def age_cutoff(age_max: float, today: dt.date | None = None) -> str:
+    """屋齡 = 今天 − 建築完成年月（同一棟每筆成交都相同）。屋齡 ≤ age_max ⇔ completed_date ≥ 回傳日期。"""
+    today = today or dt.date.today()
+    days = round(age_max * 365.2425)
+    return (today - dt.timedelta(days=days)).isoformat()
 
 
 @dataclass
@@ -20,7 +28,7 @@ class Filters:
     area_min: float | None = None        # 坪（扣車位）
     area_max: float | None = None
     rooms: list[int] = field(default_factory=list)   # 可複選；4 = 4 房以上
-    age_max: float | None = None         # 負屋齡（預售屋完工後過戶）視為 0；預售屋（無屋齡）不排除
+    age_max: float | None = None         # 目前屋齡上限（今天 − 完工年月）；預售屋／完工年不詳不排除
     date_from: str | None = None         # YYYY-MM
     date_to: str | None = None
     building_type: list[str] = field(default_factory=list)  # 可複選
@@ -84,7 +92,7 @@ class Filters:
         elif self.parking == "no":
             add("t.has_parking = 0")
         if self.age_max is not None:
-            add("(t.age_years IS NULL OR t.age_years <= ?)", self.age_max)
+            add("(t.completed_date IS NULL OR t.completed_date >= ?)", age_cutoff(self.age_max))
         if self.date_from:
             add("t.tx_date >= ?", f"{self.date_from}-01")
         if self.date_to:

@@ -16,6 +16,6 @@ def test_keyword_from_address():
 
 def test_links():
     x = links_for("新北市", "淡水區", "x", "一森原", 25.1, 121.4)
-    assert "regionid=3" in x["search_591"]["url"] and unquote(x["search_591"]["url"]).endswith("一森原")
+    assert "search_591" not in x   # 591 links removed
     assert x["streetview"]["url"].startswith("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=25.100000,121.400000")
     assert "streetview" not in links_for("台北市", "大安區", "x", None, None, None)

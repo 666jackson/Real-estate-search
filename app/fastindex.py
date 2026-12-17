@@ -13,7 +13,7 @@ import threading
 
 import numpy as np
 
-from app.filters import BUILDING_TYPES, Filters
+from app.filters import BUILDING_TYPES, Filters, age_cutoff
 
 NULL_I = np.iinfo(np.int64).min
 
@@ -26,11 +26,11 @@ class TxIndex:
     def __init__(self, con: sqlite3.Connection):
         rows = con.execute(
             "SELECT bid, price_ex_parking, total_price, tx_date, city, district, area_ex_parking_ping, rooms, "
-            "age_years, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking, "
+            "completed_date, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking, "
             "z.zone FROM transactions t LEFT JOIN building_zones z USING (building_key) WHERE lat IS NOT NULL"
         ).fetchall() if _has_table(con, "building_zones") else [r + (None,) for r in con.execute(
             "SELECT bid, price_ex_parking, total_price, tx_date, city, district, area_ex_parking_ping, rooms, "
-            "age_years, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking "
+            "completed_date, building_type, tx_type, is_special, is_cancelled, lat, lng, unit_price_ping, halls, baths, has_parking "
             "FROM transactions WHERE lat IS NOT NULL")]
         n = len(rows)
         cols = list(zip(*rows)) if n else [[]] * 20
@@ -45,7 +45,7 @@ class TxIndex:
         self.dist = np.fromiter((dmap[v] for v in cols[5]), np.int16, n)
         self.area = np.array([np.nan if v is None else v for v in cols[6]], np.float64)
         self.rooms = np.array([-1 if v is None else v for v in cols[7]], np.int16)
-        self.age = np.array([np.nan if v is None else v for v in cols[8]], np.float64)
+        self.done = np.fromiter((_date_int(v) for v in cols[8]), np.int32, n)  # 完工日 YYYYMMDD；NULL → 0
         # 建物型態：前綴分類；NULL 或不符任何前綴 → 「其他」
         cats = BUILDING_TYPES[:-1]
 
@@ -88,7 +88,7 @@ class TxIndex:
             if f.area_max is not None:
                 m &= self.area <= f.area_max
             if f.age_max is not None:
-                m &= np.isnan(self.age) | (self.age <= f.age_max)
+                m &= (self.done == 0) | (self.done >= _date_int(age_cutoff(f.age_max)))
         for arr, vals, top in ((self.rooms, f.rooms, 4), (self.halls, f.halls, 2), (self.baths, f.baths, 3)):
             if vals:
                 mm = np.isin(arr, [v for v in vals if v < top])

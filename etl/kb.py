@@ -17,6 +17,7 @@ Run:  .venv/bin/python -m etl.kb            (all, ~10-20 min incl. embeddings on
 """
 from __future__ import annotations
 
+import datetime as dt
 import argparse
 import json
 import sqlite3
@@ -34,6 +35,7 @@ VEC_META = ROOT / "data" / "kb_vectors.json"
 OLLAMA = "http://127.0.0.1:11434"
 EMBED_MODEL = "qwen3-embedding:0.6b"
 RECENT_MONTHS = 36
+TODAY = dt.date.today()
 MIN_BUILDING_TX = 3
 ZONE_TYPE_ZH = {"mrt": "捷運站周邊", "landmark": "地標周邊", "facility": "公園／學校／醫院周邊", "road": "道路沿線", "other": "其他"}
 ROOM_LABEL = {0: "開放格局", 1: "1 房", 2: "2 房", 3: "3 房", 4: "4 房以上"}
@@ -55,7 +57,8 @@ GUIDES = [
      "位置是近似值；同一門牌區段、總樓層與完工年月視為同一棟建物。"),
     ("生活圈怎麼分", "每個行政區再依位置分成生活圈：優先依 500 公尺內最近的捷運站，其次為知名地標、"
      "公園學校醫院（400 公尺內），再其次為所在道路。生活圈只是方便瀏覽的分區，不是官方行政界線。"),
-    ("屋齡", "屋齡 = 交易日期 − 建築完成年月。預售屋在交易時尚未完工，沒有屋齡。"),
+    ("屋齡", "屋齡指建物目前的屋齡 = 今天 − 建築完成年月，同一棟建物每筆成交的屋齡相同；篩選「屋齡 10 年內」也是用目前屋齡。"
+     "預售屋或尚未完工的建物沒有屋齡，屋齡篩選不會排除它們。"),
     ("房型與車位", "房型依實價登錄的建物現況格局（房、廳、衛）；開放格局記為 0 房。"
      "有車位表示該筆交易有車位移轉。"),
     ("建物型態", "建物型態依實價登錄分類：住宅大樓（11 層含以上有電梯）、華廈（10 層含以下有電梯）、"
@@ -83,7 +86,7 @@ def fmt(n):
 
 def load(con):
     sql = """SELECT t.bid, t.city, t.district, substr(t.tx_date,1,7), t.price_ex_parking, t.unit_price_ping,
-                    t.rooms, t.building_type, t.tx_type, t.has_parking, t.age_years, t.area_ex_parking_ping,
+                    t.rooms, t.building_type, t.tx_type, t.has_parking, t.completed_date, t.area_ex_parking_ping,
                     z.zone, z.zone_type
              FROM transactions t LEFT JOIN building_zones z USING (building_key)
              WHERE t.is_special = 0 AND COALESCE(t.is_cancelled,0) = 0 AND t.price_ex_parking > 0
@@ -97,7 +100,7 @@ def load(con):
         "ym": np.array(cols[3], dtype=object), "price": f(4, np.float64), "unit": f(5, np.float64),
         "rooms": np.array([-1 if v is None else min(int(v), 4) for v in cols[6]], dtype=np.int64),
         "btype": np.array([v or "" for v in cols[7]], dtype=object), "tx": np.array(cols[8], dtype=object),
-        "park": np.array([bool(v) for v in cols[9]]), "age": f(10, np.float64), "area": f(11, np.float64),
+        "park": np.array([bool(v) for v in cols[9]]), "age": np.array([np.nan if not v else max(0.0, (TODAY - dt.date.fromisoformat(v[:10])).days / 365.2425) for v in cols[10]]), "area": f(11, np.float64),
         "zone": np.array([v or "" for v in cols[12]], dtype=object),
         "ztype": np.array([v or "" for v in cols[13]], dtype=object),
     }
@@ -146,7 +149,7 @@ def stats_text(p, recent_label):
     if p["rooms"]:
         s += f"房型：{p['rooms']}。"
     s += f"有車位比例 {p['park']}%，預售屋比例 {p['presale']}%"
-    s += f"，屋齡中位數 {p['age']} 年。" if p["age"] is not None else "。"
+    s += f"，成交物件目前屋齡中位數 {p["age"]} 年。" if p["age"] is not None else "。"
     if p["btypes"]:
         s += f"主要建物型態：{p['btypes']}。"
     if p["trend"]:
@@ -229,7 +232,7 @@ def build_chunks(con):
         text = (f"{city}{dist}" + (f"「{name}」" if name else "") + (f"（預售建案：{project}）" if project and project != name else "")
                 + f"，門牌 {addr}" + (f"，{zone}生活圈" if zone else "") + "。"
                 + (f"{btype.split('(')[0]}，" if btype else "") + (f"地上 {floors} 層，" if floors else "")
-                + (f"{done[:4]} 年完工。" if done else "尚未完工或完工年不詳。")
+                + (f"{done[:4]} 年完工，目前屋齡約 {max(0, round((TODAY - dt.date.fromisoformat(done[:10])).days / 365.2425))} 年。" if done else "尚未完工或完工年不詳。")
                 + f"共 {len(idx)} 筆一般成交（{yms[0]} 至 {yms[-1]}），扣除車位總價中位數 {fmt(wan(q(pr,50)))} 萬，"
                 f"範圍 {fmt(wan(pr.min()))}–{fmt(wan(pr.max()))} 萬"
                 + (f"，每坪單價中位數 {round(q(un,50)/10_000,1)} 萬" if len(un) else "") + "。"

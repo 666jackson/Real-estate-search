@@ -1,4 +1,10 @@
 'use strict';
+// Let the white links scroll with the film. Pin the solid bar over the light sections.
+const header = document.querySelector('header');
+new IntersectionObserver(([cover]) => {
+  header.classList.toggle('solid', !cover.isIntersecting);
+}, {rootMargin: '-80px 0px 0px'}).observe(document.querySelector('.opening'));
+
 const form = document.querySelector('#search');
 const field = form.elements.q;
 form.onsubmit = event => {
