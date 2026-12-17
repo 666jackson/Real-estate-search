@@ -1,0 +1,43 @@
+@font-face{
+  font-family:"Mona Sans";src:url("fonts/MonaSans-VF.ttf") format("truetype");
+  font-weight:200 900;font-stretch:75% 125%;font-display:swap;
+}
+@font-face{
+  font-family:"Geist";src:url("fonts/geist-vf.woff2") format("woff2");
+  font-weight:100 900;font-display:swap;
+}
+@font-face{
+  font-family:"Geist Mono";src:url("fonts/geistmono-vf.woff2") format("woff2");
+  font-weight:100 900;font-display:swap;
+}
+@font-face{
+  font-family:"Noto Sans TC VF";src:url("fonts/notosanstc-vf.woff2") format("woff2");
+  font-weight:100 900;font-display:swap;
+}
+:root{
+  --tc:"Noto Sans TC VF","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;
+  --sans:"Geist",var(--tc);
+  --display:"Mona Sans","Geist",var(--tc);
+  --mono:"Geist Mono",var(--tc);
+  --honey:#ffcb94;
+  --spring:cubic-bezier(.19,1.32,.36,1);
+  --settle:cubic-bezier(.16,1,.3,1);
+}
+.wordmark{
+  display:inline-flex;align-items:center;gap:10px;color:white;text-decoration:none;
+  font:660 18px/1.15 var(--display);font-stretch:112%;letter-spacing:-.045em;white-space:nowrap;
+}
+.wordmark img{width:1.75em;height:1.75em}
+.launch{
+  flex:none;border:0;display:grid;place-items:center;background:var(--honey);color:#201812;
+  border-radius:50%;width:44px;height:44px;cursor:pointer;
+  transition:transform .35s var(--spring),background .2s;
+}
+.launch svg{width:23px;height:23px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;transition:transform .4s var(--spring)}
+.launch:enabled:hover{background:#ffe0be}
+.launch:enabled:hover svg{transform:translateY(-2px)}
+.launch:enabled:active{transform:scale(.92)}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+  .launch:enabled:hover svg{transform:none}
+}

@@ -127,7 +127,7 @@ def building(bid: int, request: Request, f: Filters = Depends(get_filters), con:
         "external": links_for(b["city"], b["district"], b["address_display"], b["project_name"] or community, b["lat"], b["lng"]),
     }
     if is_private(request):  # 照片只在私人模式回傳（後端判斷）
-        body["photos"] = [{"id": r[0], "scope": r[1], "source_url": r[2], "transaction_id": r[3], "added_at": r[4]}
+        body["photos"] = [{"id": r[0], "url": f"/api/admin/photos/{r[0]}", "scope": r[1], "source_url": r[2], "transaction_id": r[3], "added_at": r[4]}
                           for r in con.execute("SELECT id, scope, source_url, transaction_id, added_at FROM photos "
                                                "WHERE building_key = ? ORDER BY id", (b["building_key"],))]
     return body

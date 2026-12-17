@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from contextlib import asynccontextmanager
 
-from app import api_admin, api_buildings, api_transactions, api_zones
+from app import api_admin, api_buildings, api_transactions, api_zones, chat
 from app.auth import current_mode  # noqa: F401  (同時載入 .env)
 from app.db import DB_PATH, connect
 from app.fastindex import get_index
@@ -31,6 +31,7 @@ app.include_router(api_transactions.router)
 app.include_router(api_buildings.router)
 app.include_router(api_admin.router)
 app.include_router(api_zones.router)
+app.include_router(chat.router)
 
 
 @app.get("/api/config")
@@ -49,6 +50,17 @@ def config():
 @app.get("/api/me")
 def me(request: Request):
     return current_mode(request)
+
+
+STATIC = Path(__file__).parent / "static"
+
+
+@app.get("/map", include_in_schema=False)
+def map_page():
+    """Map page. Falls back to index.html until the landing page split lands."""
+    from fastapi.responses import FileResponse
+    page = STATIC / "map.html"
+    return FileResponse(page if page.exists() else STATIC / "index.html")
 
 
 # 前端靜態檔。注意：storage/private_photos/ 絕不可掛成靜態目錄（CLAUDE.md）。

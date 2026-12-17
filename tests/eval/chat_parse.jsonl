@@ -1,0 +1,15 @@
+{"q": "想在大安區捷運站附近找 2000 萬內的三房，要有車位", "expect": {"district": ["大安區"], "price_max": 2000, "price_min": null, "rooms": [3], "parking": "yes"}}
+{"q": "信義區兩三房 1500 到 2500 萬", "expect": {"district": ["信義區"], "price_min": 1500, "price_max": 2500, "rooms": [2, 3]}}
+{"q": "板橋新成屋，預算兩千萬左右", "expect": {"district": ["板橋區"], "price_min": 1800, "price_max": 2200, "age_max": 5}}
+{"q": "科技大樓站附近的套房多少錢", "expect": {"zone_contains": "科技大樓", "rooms": [1]}}
+{"q": "永和中和有沒有 1500 萬以下的電梯大樓", "expect": {"district": ["永和區", "中和區"], "price_max": 1500, "building_type": ["住宅大樓", "華廈"]}}
+{"q": "內湖預售屋單價 80 萬以下", "expect": {"district": ["內湖區"], "tx_type": "預售屋", "unit_max": 80}}
+{"q": "總價 1.2 億以上的豪宅都在哪", "expect": {"price_min": 12000, "price_max": null}}
+{"q": "不要車位，屋齡 10 年內", "expect": {"parking": "no", "age_max": 10}}
+{"q": "30 坪以上的四房", "expect": {"area_min": 30, "rooms": [4]}}
+{"q": "南港站附近 3000 萬內", "expect": {"zone_contains": "南港", "price_max": 3000}}
+{"q": "台北 101 附近的公寓", "expect": {"building_type": ["公寓"]}}
+{"q": "重新開始", "expect": {"intent": "reset"}}
+{"q": "今天天氣如何", "expect": {"intent": "chitchat"}}
+{"q": "新店七張站附近兩房，總價含車位 1800 萬以內", "expect": {"zone_contains": "七張", "rooms": [2], "price_max": 1800, "include_parking": true}}
+{"q": "淡水 1000 萬以下的成屋", "expect": {"district": ["淡水區"], "price_max": 1000, "tx_type": "買賣"}}
