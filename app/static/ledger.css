@@ -12,6 +12,13 @@
 }
 :root{
   color-scheme:light;
+  /* Glass stops include the fill itself. Only the rim reflects white. */
+  /* Clear glass: a faint white sheen, depth from the top rim light, inner bottom edge and a soft drop shadow. */
+  --glass:linear-gradient(150deg,rgb(255 255 255 / 26%),rgb(255 255 255 / 9%) 55%,rgb(255 255 255 / 15%));
+  --glass-edge:rgb(255 255 255 / 58%);
+  --glass-depth:inset 0 1.5px 0 rgb(255 255 255 / 75%),inset 0 -1px 0 rgb(255 255 255 / 22%),inset 0 -14px 24px -18px rgb(0 0 0 / 30%),0 2px 6px rgb(0 0 0 / 16%),0 18px 40px rgb(0 0 0 / 26%);
+  --dusk:linear-gradient(105deg,#9ff5e9 2%,#ffe5ae 53%,#ffbea8 100%);
+  --peach:#ffcfb3;--mint:#aef7e6;
   --tc:"Noto Sans TC VF","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;
   --sans:"Instrument Sans",var(--tc);
   --title:"Instrument Serif","Times New Roman",serif;
@@ -43,9 +50,15 @@ p,li{text-wrap:pretty}
   transition:transform .15s var(--settle),background-color .15s;
 }
 .launch svg{width:23px;height:23px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;transition:transform .2s var(--spring)}
-.launch:enabled:hover{background:var(--active)}
+.launch:enabled,.launch:enabled:hover{
+  background:var(--dusk);color:#102133;box-shadow:inset 0 1px 1px #fff9,0 3px 10px #0003
+}
+.launch:enabled:hover{box-shadow:inset 0 1px 1px white,0 0 0 3px #ffffff35,0 3px 10px #0003}
+@media(forced-colors:active){
+  .launch:enabled,.launch:enabled:hover{background:ButtonFace;color:ButtonText;border:1px solid ButtonText}
+}
 .launch:enabled:active{transform:scale(.96)}
-/* 播放畫面獨立於所有文字層。署名和操作鍵都有實色底。 */
+/* 播放畫面獨立於所有文字層。 */
 .film,.film video{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .film{background:var(--canvas);overflow:hidden}
 .film video{object-fit:cover}

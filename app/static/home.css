@@ -11,7 +11,7 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;st
 
 /* The breaks in the scrim follow the text as it reflows or the keyboard opens. */
 .opening{
-  --shade:rgb(0 0 0 / 44%);--clear:rgb(0 0 0 / 12%);
+  --shade:rgb(0 0 0 / 44%);--small-text:rgb(0 0 0 / 56%);--clear:rgb(0 0 0 / 12%);
   --bottom:max(18px,env(safe-area-inset-bottom));--edge:max(var(--inset),env(safe-area-inset-left),env(safe-area-inset-right));
   position:relative;isolation:isolate;display:flex;flex-direction:column;
   min-height:100vh;min-height:100svh;min-height:100dvh;color:#fff
@@ -27,11 +27,11 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;st
 .opening::before,.opening::after{content:"";flex:1 0 auto}
 .opening::before{
   min-height:calc(88px + env(safe-area-inset-top));
-  background:linear-gradient(var(--shade) max(66px,env(safe-area-inset-top) + 46px),rgb(0 0 0 / 23%),var(--shade))
+  background:linear-gradient(var(--small-text) max(66px,env(safe-area-inset-top) + 46px),rgb(0 0 0 / 23%),var(--shade))
 }
 .opening::after{
   min-height:calc(60px + var(--bottom));
-  background:linear-gradient(var(--clear),var(--shade) calc(100% - var(--bottom) - 44px))
+  background:linear-gradient(var(--clear),var(--small-text) calc(100% - var(--bottom) - 44px))
 }
 header,nav,nav a,.scroll,.examples,.examples button,form{display:flex;align-items:center}
 header,.masthead,.scroll,.opening .byline{text-shadow:0 1px 4px rgb(0 0 0 / 20%)}
@@ -59,29 +59,47 @@ h1{
   word-spacing:.04em;white-space:nowrap;animation:imprint .55s var(--settle)
 }
 .tagline{margin:clamp(12px,2svh,22px) 0 0;font-size:clamp(24px,1.7vw,30px);font-weight:500;line-height:1.5;letter-spacing:.055em}
-.finder{padding:0 var(--edge);background:linear-gradient(var(--shade),var(--clear));color:var(--ink)}
-form{
-  max-width:820px;margin:auto;gap:15px;border-radius:24px;border:1px solid transparent;padding:12px 12px 12px 20px;
-  background:var(--surface);box-shadow:var(--lift);transition:border-color .18s,box-shadow .18s
+.finder{padding:0 var(--edge);background:linear-gradient(var(--shade),var(--clear))}
+.finder :is(form,.examples button,.offline){
+  color:white;border:1px solid var(--glass-edge);
+  background:var(--glass);box-shadow:var(--glass-depth);text-shadow:0 1px 3px rgb(0 0 0 / 45%);
+  -webkit-backdrop-filter:blur(14px) saturate(1.4) brightness(.66);backdrop-filter:blur(14px) saturate(1.4) brightness(.66)
 }
-form:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--chip-line),var(--lift)}
-.search-icon{flex:none;width:24px;height:24px;color:var(--accent)}
+.finder :focus-visible{outline-color:white}
+.finder form:focus-within{border-color:white;box-shadow:var(--glass-depth),0 0 0 3px #b7ffef66}
+.finder .examples button:hover{background:linear-gradient(150deg,rgb(255 255 255 / 36%),rgb(255 255 255 / 16%));border-color:white}
+.finder .examples button:focus-visible{outline-offset:3px}
+form{
+  max-width:820px;margin:auto;gap:15px;border-radius:24px;padding:12px 12px 12px 20px;
+  transition:border-color .18s,box-shadow .18s
+}
+.search-icon{flex:none;width:24px;height:24px;color:var(--mint)}
 textarea{
   flex:1;field-sizing:content;min-width:0;min-height:1.6em;max-height:6.4em;line-height:1.6;
   font-size:clamp(17px,1.3vw,20px);padding:0;resize:none;border:none;background:none;
   outline:none;scroll-margin:30svh;font-weight:400
 }
-textarea::placeholder{opacity:1;color:var(--muted)}
+textarea::placeholder{opacity:1;color:white}
+textarea{caret-color:var(--mint);color-scheme:dark}
 .launch{width:54px;height:54px}
 .examples{justify-content:center;margin-top:16px;gap:8px 12px;flex-wrap:wrap}
 .examples button{
-  border-radius:24px;background:var(--surface);box-shadow:var(--shadow);color:var(--secondary);gap:7px;padding:0 16px;
+  border-radius:24px;gap:7px;padding:0 16px;
   font-size:14px;font-weight:500;min-height:42px;transition:background-color .15s,color .15s,transform .15s var(--settle)
 }
-.examples svg{width:17px;height:17px;color:var(--accent)}
-.examples button:hover{background:var(--tint);color:var(--active)}
-.offline{width:fit-content;margin:12px auto 0;padding:5px 14px;border-radius:12px;font-size:14px;color:var(--muted);background:var(--surface)}
-.offline a,.next{color:var(--accent)}
+.examples svg{width:17px;height:17px;color:var(--peach)}
+.examples button:nth-child(2) svg{color:var(--mint)}
+.offline{width:fit-content;margin:12px auto 0;padding:5px 14px;border-radius:12px;font-size:14px}
+.offline a{color:white;text-decoration-color:currentColor}
+@media(forced-colors:none){
+  .next,header.solid .wordmark{
+    background-image:linear-gradient(105deg,#065f58,#884021,#922555);
+    background-clip:text;-webkit-background-clip:text;color:transparent
+  }
+  .next{text-decoration-color:#7b4c48}
+  .next:hover{color:#75304e}
+  article svg{color:#884021}
+}
 .scroll,.opening .byline{position:absolute;bottom:var(--bottom);color:white;font-weight:600;font-size:14px;min-height:44px}
 .scroll{left:var(--edge);gap:8px;text-decoration:none}
 .scroll svg{width:16px}
@@ -167,4 +185,8 @@ footer p{margin:0 0 8px}
   .examples{margin-top:8px}
   .examples button{min-height:36px}
 }
-@media(forced-colors:active){form:focus-within{outline:2px solid Highlight}}
+@media(forced-colors:active){
+  .finder :is(form,.examples button,.offline){background:Canvas;color:CanvasText;border-color:CanvasText}
+  .finder form:focus-within{outline:2px solid Highlight}
+  textarea::placeholder{color:CanvasText}
+}

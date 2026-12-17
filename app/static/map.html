@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" class="map-page">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -193,6 +193,7 @@
 </dialog>
 
 <script src="prices.js"></script>
+<script src="landmarks.js"></script>
 <script src="film.js"></script>
 <script src="city3d.js"></script>
 <script src="chat.js"></script>
@@ -588,7 +589,7 @@ function popMore(pop){
 
 /* =================== map =================== */
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const HOME={center:[121.515,25.045],zoom:11.2,pitch:46};
+const HOME={center:[121.531,25.039],zoom:11.82,pitch:32};
 const EMAP='https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}';
 let map=null,mapReady=false,city=null;
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -600,39 +601,12 @@ function viewLevel(){
   if(F.zone.length||map?.getZoom()>=15)return 2;
   return F.district.length||map?.getZoom()>=13?1:0;
 }
-const showHex=()=>!city&&!F.zone.length&&(!map||map.getZoom()<13.6);
 const emptyGeo=()=>({type:'FeatureCollection',features:[]});
-let hexWorker=null,hexRows=null,visibleBand='',nearRows=[];
-function stopHexes(){
-  hexWorker?.terminate();
-  hexWorker=null;
-}
-function buildHexes(){
-  if(hexRows===rows)return;
-  stopHexes();
-  hexRows=rows;
-  map.getSource('cells').setData(emptyGeo());
-  if(!rows.length)return;
-  const points=new Float64Array(rows.length*5);
-  for(let i=0;i<rows.length;i++)for(let j=0;j<5;j++)points[5*i+j]=rows[i][j];
-  const worker=hexWorker=new Worker('hexes.js');
-  worker.onmessage=({data})=>{
-    if(worker!==hexWorker)return;
-    stopHexes();
-    if(!data){hexRows=null;$('status').textContent='無法計算六角柱，請重新查詢';return}
-    for(const {properties:p} of data.features)p.c=p.m==null?'#b9c4ce':colorFor(p.m);
-    map.getSource('cells').setData(data);
-  };
-  worker.onerror=()=>worker.onmessage({data:null});
-  const exQuery=F.include_parking?qs({...F,include_parking:false,price_min:null,price_max:null}):null;
-  worker.postMessage({points,radius:F.district.length?210:425,exQuery},[points.buffer]);
-}
+let visibleBand=-1,nearRows=[];
 function syncLayers(){
   if(city||!mapReady)return;
-  const hex=showHex(),near=viewLevel()===2;
-  map.setLayoutProperty('hex','visibility',hex?'visible':'none');
+  const near=viewLevel()===2;
   for(const layer of ['b','b-sel'])map.setLayoutProperty(layer,'visibility',near?'visible':'none');
-  if(hex)buildHexes();
   if(near){
     // Only materialise nearby points. Refill after a pan, never on a camera frame.
     const bounds=map.getBounds();
@@ -645,7 +619,6 @@ function syncLayers(){
   markSelection();
 }
 function hitAt(point,touch){
-  if(showHex())return map.queryRenderedFeatures(point,{layers:['hex']})[0];
   if(viewLevel()!==2)return;
   const pad=touch?22:5,{x,y}=Array.isArray(point)?{x:point[0],y:point[1]}:point;
   let closest,distance=Infinity;
@@ -659,13 +632,11 @@ function hitAt(point,touch){
 function chooseHit(hit){
   if(!hit)return;
   clearHover();
-  const p=hit.properties;
-  if(p.bid!=null)openSheet(p.bid);
-  else map.easeTo({center:[p.lng,p.lat],zoom:Math.max(13.7,map.getZoom()+1.5),pitch:18,duration:travel(540)});
+  openSheet(hit.properties.bid);
 }
 let hovered=null;
-function clearHover(){
-  cancelPreview();
+function clearHover(keepPreview){
+  if(!keepPreview)cancelPreview();
   if(!hovered)return;
   map.setFeatureState(hovered,{hover:false});
   hovered=null;
@@ -674,18 +645,15 @@ function clearHover(){
 }
 function initMap(){
   const hover=['boolean',['feature-state','hover'],false];
-  const columnHeight=factor=>['*',factor,['sqrt',['get','n']]];
   map=new maplibregl.Map({container:'map',attributionControl:false,...HOME,minZoom:9,maxZoom:18,
     style:{version:8,sources:{
       nlsc:{type:'raster',tiles:[EMAP],tileSize:256,maxzoom:19},
-      cells:{type:'geojson',data:emptyGeo(),tolerance:.3},
       b:{type:'geojson',data:emptyGeo()}},
       layers:[{id:'bg',type:'background',paint:{'background-color':cssVar('--map')}},
-        {id:'nlsc',type:'raster',source:'nlsc',paint:{'raster-opacity':.84}},
-        {id:'hex',type:'fill-extrusion',source:'cells',paint:{
-          'fill-extrusion-color':['get','c'],'fill-extrusion-opacity':.93,
-          'fill-extrusion-height':['interpolate',['linear'],['zoom'],11.2,columnHeight(32),13.6,columnHeight(9)],
-          'fill-extrusion-base':0,'fill-extrusion-vertical-gradient':true}},
+        // NLSC basemap, plain style.
+        {id:'nlsc',type:'raster',source:'nlsc',paint:{
+          'raster-opacity':.84,
+          'raster-fade-duration':travel(150)}},
         {id:'b',type:'circle',source:'b',layout:{visibility:'none'},paint:{
           'circle-radius':['case',hover,6,3],'circle-color':['get','c'],'circle-opacity':['case',hover,1,.22]}},
         {id:'b-sel',type:'circle',source:'b',layout:{visibility:'none'},filter:['==',['get','bid'],-1],paint:{
@@ -696,7 +664,7 @@ function initMap(){
     else if(!city&&F.district.length)zoomToDistricts();
   });
   const canvas=map.getCanvas();
-  canvas.setAttribute('aria-label','總價地圖，方向鍵移動，Enter 放大中央六角柱或查看建物');
+  canvas.setAttribute('aria-label','總價地圖，方向鍵移動，Enter 查看中央建物，Tab 選擇地標');
   canvas.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&mapReady&&!city)chooseHit(hitAt([canvas.clientWidth/2,canvas.clientHeight/2],true));
   });
@@ -705,21 +673,18 @@ function initMap(){
     if(!mapReady||map.isMoving()||e.originalEvent.buttons||previewAnchor)return;
     const hit=hitAt(e.point,false);
     if(!hit){clearHover();return}
-    const p=hit.properties,hex=p.bid==null;
+    const p=hit.properties;
     if(hovered?.id!==hit.id||hovered?.source!==hit.source){
       clearHover();hovered={source:hit.source,id:hit.id};
       map.setFeatureState(hovered,{hover:true});
       canvas.style.cursor='pointer';
-      const basis=hex||!F.include_parking?'扣除車位':'含車位';
-      const method=F.include_parking?'按含車位篩選筆數加權，棟價不限總價':'按各棟成交筆數加權';
-      tip.innerHTML=`<span>${basis}總價中位數${hex?'・估算':''}</span>
-        <div><b>${fmt(p.m)}</b> 萬 · ${fmt(p.n)} 筆</div><span>${hex?method:'最近成交 '+esc(p.d||'—')}</span>`;
+      const basis=F.include_parking?'含車位':'扣除車位';
+      tip.innerHTML=`<span>${basis}總價中位數</span>
+        <div><b>${fmt(p.m)}</b> 萬 · ${fmt(p.n)} 筆</div><span>最近成交 ${esc(p.d||'—')}</span>`;
       tip.hidden=false;
-      if(!hex){
-        const box=canvas.getBoundingClientRect(),pos=map.project(hit.geometry.coordinates);
-        queuePreview(p.bid,hit.geometry.coordinates[1],hit.geometry.coordinates[0],
-          {left:box.left+pos.x-12,top:box.top+pos.y-12,width:24,height:24},e.originalEvent);
-      }
+      const box=canvas.getBoundingClientRect(),pos=map.project(hit.geometry.coordinates);
+      queuePreview(p.bid,hit.geometry.coordinates[1],hit.geometry.coordinates[0],
+        {left:box.left+pos.x-12,top:box.top+pos.y-12,width:24,height:24},e.originalEvent);
     }
     const {x,y}=e.point,w=$('map').clientWidth,h=$('map').clientHeight;
     const tw=tip.offsetWidth,th=tip.offsetHeight;
@@ -731,7 +696,7 @@ function initMap(){
   map.on('moveend',()=>{
     backgroundFilm.setMoving(false);
     if(!mapReady||city||rowsQuery!==qs()){declutter();return}
-    const band=viewLevel()+'-'+showHex();
+    const band=viewLevel();
     if(band!==visibleBand||viewLevel()!==0){
       pushMap();updateDrill(rows);
     }else declutter();
@@ -739,10 +704,10 @@ function initMap(){
   map.on('zoomend',()=>{
     if(!mapReady||drill.flying||city)return;
     if(drillLevel()===2&&map.getZoom()<13){F.zone=[];changed()}
-    const pitch=showHex()?46:viewLevel()===2?0:18;
+    const pitch=[HOME.pitch,18,0][viewLevel()];
     if(Math.abs(map.getPitch()-pitch)>1)map.easeTo({pitch,duration:travel(320)});
   });
-  map.on('mouseout',()=>{if(!previewAnchor)clearHover()});
+  map.on('mouseout',e=>{if(!previewAnchor)clearHover(!!e.originalEvent.relatedTarget?.closest?.('.lbl'))});
   map.on('movestart',()=>{clearHover();backgroundFilm.setMoving(true)});
   map.on('click',e=>{
     if(!mapReady)return;
@@ -788,12 +753,12 @@ function zoomToDistricts(){
   if(city){city.flyBox([w,s,e,n]);return}
   if(!map)return;
   const inset=Math.min(48,$('map').clientWidth*.1,$('map').clientHeight*.1);
-  map.fitBounds([[w,s],[e,n]],{padding:inset,maxZoom:14.6,duration:travel(650)});
+  map.fitBounds([[w,s],[e,n]],{padding:inset,maxZoom:14.6,pitch:18,duration:travel(750)});
 }
 function pushMap(){
   if(city||!mapReady)return;
   clearHover();
-  visibleBand=viewLevel()+'-'+showHex();
+  visibleBand=viewLevel();
   syncLayers();
   renderLegend();
 }
@@ -803,11 +768,11 @@ function markSelection(){
   map.setFilter('b-sel',['==',['get','bid'],selected??-1]);
 }
 function renderLegend(){
-  const hex=showHex();
-  $('legend').innerHTML=`<div class="ttl">${hex?'估計':''}總價中位數 <span>萬 · ${!hex&&F.include_parking?'含車位':'扣除車位'}</span></div>
+  const district=!city&&viewLevel()===0;
+  $('legend').innerHTML=`<div class="ttl">總價中位數 <span>萬 · ${!district&&F.include_parking?'含車位':'扣除車位'}</span></div>
     <div class="ramp">${RAMP.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
     <div class="ticks">${BREAKS.map((b,i)=>`<span style="left:${(i+1)/RAMP.length*100}%">${b>=1000?(b/1000)+'千':fmt(b)}</span>`).join('')}</div>
-    <div class="note">${city?'<i></i>灰色未配對 · 取 40 公尺內最近成交建物':hex?'<svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 19v-5h6v5zm10 0V9h6v10zm10 0V1h6v18z"/></svg>柱高依成交筆數平方根・價格加權估算':viewLevel()===1?'點選生活圈查看各棟總價':'點選總價查看建物成交紀錄'}</div>`;
+    <div class="note">${city?'<i></i>灰色未配對 · 取 40 公尺內最近成交建物':district?'點選地標，查看該區生活圈':viewLevel()===1?'點選生活圈查看各棟總價':'點選總價查看建物成交紀錄'}</div>`;
 }
 
 /* =================== map drill-down: 全區 → 行政區 → 生活圈 → 建物 ===================
@@ -844,7 +809,7 @@ function placeLabels(){
     const p=projectLabel(it);
     it.p=p&&p.x>-200&&p.y>-100&&p.x<W+200&&p.y<H+200?p:null;
     if(!it.p){it.el.classList.add('off');continue}
-    it.el.style.transform=`translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,calc(-100% - 8px))`;
+    it.el.style.transform=`translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,var(--anchor,calc(-100% - 8px)))`;
   }
 }
 function declutter(){
@@ -857,14 +822,24 @@ function declutter(){
   }
   const taken=['crumbs','status','legend'].map(id=>$(id)).concat([document.querySelector('.mapctl')])
     .filter(el=>el&&el.offsetParent).map(el=>{const r=el.getBoundingClientRect();return [r.left-base.left-4,r.top-base.top-4,r.right-base.left+4,r.bottom-base.top+4]});
-  for(const it of drill.items){ // items are pre-sorted by priority
+  const distance=it=>it.p?Math.hypot(it.p.x-W/2,it.p.y-H/2):Infinity;
+  const districts=drill.items[0]?.cls==='dist';
+  const items=districts?[...drill.items].sort((a,b)=>distance(a)-distance(b)):drill.items;
+  for(const it of items){
     if(!it.p){it.el.classList.add('off');continue}
-    const r=[it.p.x-it.w/2-3,it.p.y-it.h-11,it.p.x+it.w/2+3,it.p.y-5];
-    const out=r[2]<0||r[0]>W||r[3]<0||r[1]>H;
-    const hit=out||taken.some(t=>r[0]<t[2]&&r[2]>t[0]&&r[1]<t[3]&&r[3]>t[1]);
-    it.el.classList.toggle('off',hit&&!it.el.classList.contains('sel'));
-    if(!hit)taken.push(r);
+    const {x,y}=it.p;
+    const free=top=>{
+      const r=[x-it.w/2-3,top-3,x+it.w/2+3,top+it.h+3];
+      if(r[0]<0||r[2]>W||r[1]<0||r[3]>H-18)return false;
+      if(taken.some(t=>r[0]<t[2]&&r[2]>t[0]&&r[1]<t[3]&&r[3]>t[1]))return false;
+      taken.push(r);return true;
+    };
+    const above=free(y-it.h-8);
+    const below=!above&&districts&&free(y+8);
+    if(districts)it.el.classList.toggle('below',below);
+    it.el.classList.toggle('off',!above&&!below&&!it.el.classList.contains('sel'));
   }
+  if(districts)populateDistricts();
 }
 function setLabels(items){
   const layer=$('labels');
@@ -887,7 +862,7 @@ function setLabels(items){
 function renderCrumbs(){
   const c=$('crumbs'),lv=drillLevel();
   if(lv===0){
-    c.innerHTML=viewLevel()?'<button data-go="0">全區</button><span class="sep">›</span><span aria-current="page">'+(viewLevel()===2?'建物':'生活圈')+'</span>':'<span class="hint">選行政區看生活圈，或點柱放大</span>';
+    c.innerHTML=viewLevel()?'<button data-go="0">全區</button><span class="sep">›</span><span aria-current="page">'+(viewLevel()===2?'建物':'生活圈')+'</span>':'<span class="hint">點選行政區地標查看生活圈</span>';
     return;
   }
   const ds=F.district.map(d=>d.replace(/區$/,'')),dl=ds.length>2?`${ds.slice(0,2).join('、')} 等 ${ds.length} 區`:ds.join('、');
@@ -903,12 +878,50 @@ $('crumbs').onclick=e=>{
   if(go==='0'){F.district=[];F.zone=[];changed();zoomToDistricts()}
   else{F.zone=[];changed();zoomToDistricts()}
 };
+// Ask the histogram for the actual filtered transaction median (not an
+// average of building medians). Only visible badges compete for 3 request slots.
+let districtBatch;
+function populateDistricts(){
+  if(drill.items[0]?.cls!=='dist'||!ctrl||ctrl.signal.aborted)return;
+  const signal=ctrl.signal;
+  if(districtBatch?.signal!==signal)districtBatch={signal,stats:new Map(),active:0};
+  const batch=districtBatch;
+  for(const it of drill.items){
+    if(it.el.classList.contains('off')||it.loaded)continue;
+    let request=batch.stats.get(it.district);
+    if(!request){
+      if(batch.active===3)continue;
+      batch.active++;
+      const q=qs({...F,district:[it.district],zone:[],include_parking:false});
+      request=api('/api/stats/price-histogram?apply_price=true&'+q,signal)
+        .catch(()=>null).finally(()=>{
+          batch.active--;
+          if(!signal.aborted)populateDistricts();
+        });
+      batch.stats.set(it.district,request);
+    }
+    it.loaded=true;
+    request.then(data=>{
+      if(signal.aborted||!it.el.isConnected)return;
+      const {median_wan:median,total}=data||{};
+      const count=data?fmt(total)+' 筆':'無法載入';
+      it.el.querySelector('small').textContent=count;
+      it.el.querySelector('em').textContent=fmt(median);
+      if(median!=null)it.el.querySelector('.price-dot').style.background=colorFor(median);
+      const label=it.district+'・'+landmarks[it.district][0]+'，扣除車位總價中位數 '+fmt(median)+' 萬，'+count;
+      it.el.title=label;
+      it.el.setAttribute('aria-label',label+'，查看生活圈');
+    });
+  }
+}
 function districtItems(){
   const out=[];
   for(const c of F.city)for(const d of META.districts[c]||[]){
-    const b=META.district_bbox?.[d];if(!b)continue;
-    out.push({lng:(b[0]+b[2])/2,lat:(b[1]+b[3])/2,pri:(b[2]-b[0])*(b[3]-b[1]),cls:'dist',
-      html:esc(d.replace(/區$/,'')),aria:`${d}，點選查看生活圈`,
+    const b=META.district_bbox?.[d];if(!b||!landmarks[d])continue;
+    out.push({district:d,lng:(b[0]+b[2])/2,lat:(b[1]+b[3])/2,pri:0,cls:'dist',
+      html:`${landmarkIcon(d)}<span class="district-copy"><span><b>${esc(d)}</b><small>… 筆</small></span>
+        <span><i class="price-dot"></i><em>—</em>萬</span></span>`,
+      title:landmarks[d][0],aria:`${d}，點選查看生活圈`,
       go:()=>{F.district=[d];F.zone=[];changed();zoomToDistricts()}});
   }
   return out;
@@ -916,7 +929,7 @@ function districtItems(){
 function zoneItems(zones){
   const basis=F.include_parking?'含車位':'扣除車位';
   return zones.map(z=>({lng:z.lng,lat:z.lat,pri:z.count,cls:'zone t-'+z.type,
-    html:`<i>${ZONE_BADGE[z.type]||'區'}</i><div><b>${esc(z.zone)}</b><span>${z.median_wan==null?'—':`<em>${fmt(z.median_wan)}</em> 萬`} · ${fmt(z.count)} 筆</span></div>`,
+    html:`<i>${ZONE_BADGE[z.type]||'區'}</i><div><b>${esc(z.zone)}</b><span>${z.median_wan==null?'':`<i class="price-dot" style="background:${colorFor(z.median_wan)}"></i>`}${z.median_wan==null?'—':`<em>${fmt(z.median_wan)}</em> 萬`} · ${fmt(z.count)} 筆</span></div>`,
     title:`${z.district} · ${basis}總價中位數`,
     aria:`${z.zone}，${basis}總價中位數 ${fmt(z.median_wan)} 萬，${z.count} 筆，點選放大`,
     go:()=>{
@@ -929,7 +942,7 @@ function zoneItems(zones){
 function buildingItems(rs){
   return [...rs].sort((a,b)=>b[3]-a[3]).slice(0,MAX_BLD_LABELS).map(r=>({bid:r[0],lat:r[1],lng:r[2],pri:r[3],
     cls:'bld'+(r[0]===selected?' sel':''),
-    html:`<i style="background:${colorFor(r[4])}"></i>${fmt(r[4])}<small>萬</small>`,
+    html:`<i class="price-dot" style="background:${colorFor(r[4])}"></i><em>${fmt(r[4])}</em><small>萬</small>`,
     title:`${fmt(r[3])} 筆成交 · 最近 ${r[5]||'—'}`,
     aria:`總價中位數 ${fmt(r[4])} 萬，${r[3]} 筆成交，點選看明細`,
     go:()=>openSheet(r[0])}));
@@ -985,6 +998,7 @@ async function updateDrill(rs){
 }
 function clearDrill(){drill.seq++;drill.items=[];$('labels').replaceChildren()}
 function markLabelSelection(){
+  $('labels').classList.toggle('has-selection',selected!=null);
   for(const it of drill.items)if(it.bid!=null)it.el.classList.toggle('sel',it.bid===selected);
 }
 
@@ -1001,7 +1015,7 @@ function renderHisto(h){
   bins.forEach((c,i)=>{const a=i*step,b=i===nb-1?Infinity:(i+1)*step,inR=b>lo&&a<hi,x=pl+i*bw+1,wd=Math.max(1,bw-2),h0=Math.max(0,H-pb-y(c));
     const radius=Math.min(4,h0,wd/2),topY=y(c);
     const path=h0<=0?'':`M${x},${H-pb}V${topY+radius}q0,-${radius} ${radius},-${radius}h${wd-2*radius}q${radius},0 ${radius},${radius}V${H-pb}Z`;
-    s+=`<g class="bar${inR?' selected':''}" data-i="${i}"><rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent"/><path d="${path}" fill="${inR?acc:off}"/><title>${i===nb-1?`${fmt(a)} 萬以上`:`${fmt(a)}–${fmt(a+step)} 萬`}：${fmt(c)} 筆</title></g>`});
+    s+=`<g class="bar${inR?' selected':''}" data-i="${i}"><rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${H-pt-pb}" fill="transparent"/><path d="${path}" fill="${inR?colorFor(i===nb-1?a:a+step/2):off}"/><title>${i===nb-1?`${fmt(a)} 萬以上`:`${fmt(a)}–${fmt(a+step)} 萬`}：${fmt(c)} 筆</title></g>`});
   if(h.median_wan!=null&&h.total){
     const x=pl+Math.min(nb-.5,h.median_wan/step)*bw;
     s+=`<line class="guide" x1="${x}" x2="${x}" y1="${pt-3}" y2="${H-pb}"/>`;
@@ -1057,7 +1071,7 @@ async function getBuildings(q,sig){
 function refresh(){
   assistant.syncFilters();
   clearTimeout(timer);ctrl?.abort();drill.seq++;
-  if(hexWorker){stopHexes();hexRows=null}
+  districtBatch=null;
   invalidateZones();
   clearHover();
   if(!F.district.length)checkedDistricts='';
@@ -1175,7 +1189,7 @@ async function openSheet(bid,keep){
       <button class="btn ghost icon-btn" id="sheet-close" aria-label="關閉">×</button></div>
     <div class="sheet-body">
       <div class="kpis"><div class="kpi"><div class="k">符合篩選</div><div class="v">${m.length}<span class="faint" style="font-weight:500;font-size:13px"> / ${txs.length} 筆</span></div></div>
-        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數 · ${fmt(ps.length)} 筆</div><div class="v">${med!=null?fmt(Math.round(med/1e4)):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
+        <div class="kpi"><div class="k">${F.include_parking?'含車位總價':'扣除車位總價'}中位數 · ${fmt(ps.length)} 筆</div><div class="v"><strong>${med!=null?fmt(Math.round(med/1e4)):'—'}</strong><span class="faint" style="font-weight:500;font-size:12px"> 萬</span></div></div>
         <div class="kpi"><div class="k">扣除車位單價中位數 · ${fmt(us.length)} 筆</div><div class="v">${umed?(umed/1e4).toFixed(1):'—'}<span class="faint" style="font-weight:500;font-size:12px"> 萬／坪</span></div></div></div>
       ${ext}
       ${media?`<div><div class="sec-title"><span>照片</span></div><div class="stack">${media}</div></div>`:''}${adminForms}
@@ -1220,6 +1234,7 @@ function showStreet(host,lat,lng){
 }
 function closeStreetView(){
   clearTimeout(previewTimer);
+  shrinkStreet();
   streetFrame.remove();
   streetFrame.removeAttribute('src');
   $('street-preview')?.remove();
@@ -1265,14 +1280,53 @@ plot.addEventListener('click',e=>{
   e.stopPropagation();
   openSheet(previewAnchor.bid);
 },true);
+// The popover promotes the existing slot to the top layer without moving
+// the iframe in the DOM (which would reset the panorama and reload Embed).
+function fitStreet(){
+  const slot=$('street-slot');
+  if(!slot?.hasAttribute('popover'))return;
+  const credits=$('city-credits');
+  const available=city?.google&&credits.offsetHeight
+    ?Math.min(innerHeight,credits.getBoundingClientRect().top):innerHeight;
+  slot.style.setProperty('--room',available+'px');
+}
+function shrinkStreet(){
+  const slot=$('street-slot');
+  if(!slot?.hasAttribute('popover'))return;
+  slot.hidePopover();
+  slot.removeAttribute('popover');
+  $('street-size').textContent='放大';
+  $('street-size').setAttribute('aria-expanded','false');
+}
+window.addEventListener('resize',fitStreet);
+window.addEventListener('scroll',fitStreet,{passive:true});
 function inlineStreet(street){
   const slot=$('street-slot');
   const bar=document.createElement('div'),toggle=document.createElement('button');
+  const size=document.createElement('button');
   bar.className='street-caption';
   bar.textContent=streetFrame.title;
-  toggle.className='btn sm';
-  bar.append(toggle);slot.append(bar);
+  toggle.className=size.className='btn sm';
+  size.id='street-size';
+  size.textContent='放大';
+  size.setAttribute('aria-expanded','false');
+  size.onclick=()=>{
+    if(slot.hasAttribute('popover')){shrinkStreet();return}
+    if(!slot.showPopover){streetFrame.requestFullscreen?.();return}
+    city?.pauseOrbit();
+    slot.setAttribute('popover','auto');
+    fitStreet();
+    size.textContent='縮小';
+    size.setAttribute('aria-expanded','true');
+    slot.showPopover();
+    size.focus({preventScroll:true});
+  };
+  slot.addEventListener('toggle',e=>{
+    if(e.newState==='closed'&&slot.isConnected&&!slot.matches(':popover-open'))shrinkStreet();
+  });
+  bar.append(size,toggle);slot.append(bar);
   function update(){
+    size.hidden=streetDismissed;
     toggle.textContent=streetDismissed?'顯示街景':'收起街景';
     toggle.setAttribute('aria-expanded',String(!streetDismissed));
     if(streetDismissed){closeStreetView();return}
@@ -1288,6 +1342,7 @@ function inlineStreet(street){
 }
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
+  if($('street-slot')?.hasAttribute('popover')){e.preventDefault();shrinkStreet();return}
   if(city?.pauseOrbit())return;
   if($('login-dlg').open)return;
   if(curPop){finishPop();return}
@@ -1323,7 +1378,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
   buildSide();syncSide();renderLegend();
   const ready=assistant.init();
   new ResizeObserver(()=>map?.resize()).observe($('map'));
-  new ResizeObserver(positionPop).observe($('city-credits'));
+  new ResizeObserver(()=>{positionPop();fitStreet()}).observe($('city-credits'));
   new ResizeObserver(()=>{if(lastHisto)renderHisto(lastHisto)}).observe($('histo-svg'));
   $('map-error').querySelector('button').onclick=()=>location.reload();
   try{[META,ME,CONFIG]=await Promise.all([api('/api/meta'),api('/api/me'),api('/api/config')])}

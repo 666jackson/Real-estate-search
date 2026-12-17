@@ -43,12 +43,13 @@ a:hover,summary:hover{color:var(--accent)}
 .top,.brand,.tools,.seg,.authbox,.filters,.fbar,.btn,.fpill,.seg button{display:flex;align-items:center}
 .top{grid-row:1;gap:8px;margin-bottom:var(--gap);justify-content:space-between}
 .brand,.tools{min-height:60px;padding:7px 12px;gap:12px}
-.brand{white-space:nowrap;padding-inline:0;color:white;text-shadow:0 1px 4px #0003}
+.brand{white-space:nowrap;padding-inline:16px 20px;color:var(--ink)}
+.brand .wordmark img{filter:none!important}
 .brand .wordmark{color:inherit;font-size:clamp(32px,3vw,48px);line-height:1.08}
 .brand .wordmark img{width:.82em;height:.82em;filter:brightness(0) invert(1)}
 .brand .wordmark:focus-visible{outline-color:white}
 .brand h1{display:flex;margin:0}
-.brand small{padding:3px 0 3px 16px;border-left:1px solid #fffa;font-size:16px;font-weight:600;letter-spacing:.04em}
+.brand small{color:var(--secondary);padding:3px 0 3px 16px;border-left:1px solid #fffa;font-size:16px;font-weight:600;letter-spacing:.04em}
 .seg{gap:3px;white-space:nowrap}
 .seg button,.fpill,#reset{justify-content:center;gap:7px;min-height:38px;padding:0 14px;border-radius:var(--pill)}
 .seg button{font:600 14px/1.3 var(--sans)}
@@ -233,6 +234,10 @@ a:hover,summary:hover{color:var(--accent)}
   min-width:0;background:var(--surface);border-radius:0 0 var(--control) var(--control);color:var(--ink);font:12px/1.5 var(--sans);letter-spacing:0;
   padding:3px 8px;overflow-wrap:anywhere;
 }
+/* Google logo + data credits must stay visible: keep Cesium's credit bar in normal flow inside this row
+   (Cesium's own CSS positions it absolute, which pushed it under the histogram panel). */
+#city-credits{position:relative;z-index:3}
+#city-credits .cesium-widget-credits{position:static;display:block;padding:0;background:none}
 #city-credits:empty{padding:0}
 #city-credits a{color:var(--accent)}
 #city-credits img{vertical-align:middle;background:#384b5c}
@@ -428,25 +433,44 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
 .stage.sv-on.sv-inline .plot,.sv-inline.sv-on .histo{visibility:hidden}
 .stage.sv-on:not(.sv-inline) .plot{background:var(--canvas);cursor:pointer}
 #street-preview{
-  position:absolute;pointer-events:none;background:white;border-radius:16px;box-shadow:var(--lift);
-  width:min(390px,100% - 16px);height:min(296px,100% - 16px);padding:0 8px 8px;
+  position:absolute;pointer-events:none;background:var(--surface);border-radius:16px;box-shadow:var(--lift);
+  width:min(510px,100% - 16px);height:min(338px,100% - 16px);padding:0 8px 8px;
   display:flex;flex-direction:column;border:1px solid var(--line)
 }
 .street-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--secondary);min-height:40px}
 #street-preview .street-caption{justify-content:center}
 #street-preview iframe,#street-slot iframe{border:0;display:block;width:100%;background:var(--wash);min-height:200px}
 #street-preview iframe{flex:1}
-#street-slot iframe{height:clamp(225px,31dvh,360px)}
-#street-slot .street-caption{margin-bottom:6px}
-#street-slot .btn{padding:0 7px}
+#street-slot iframe{aspect-ratio:16/9;height:auto;min-height:clamp(235px,32dvh,350px)}
+#street-slot .street-caption{margin-bottom:6px;flex-wrap:wrap;gap:6px}
+#street-slot .btn{padding:0 8px}
+#street-size{margin-inline-start:auto}
+#street-slot:popover-open{
+  position:fixed;inset:calc(var(--room) / 2) 0 auto;margin:0 auto;transform:translateY(-50%);
+  padding:0 14px 14px;width:min(88vw,1600px);height:min(82dvh,var(--room) - 24px);
+  display:flex;flex-direction:column;border:1px solid var(--rule);border-radius:18px;
+  background:var(--surface);color:var(--ink);box-shadow:var(--lift)
+}
+#street-slot:popover-open::backdrop{background:rgb(4 9 18 / .6)}
+.google-city #street-slot:popover-open::backdrop{background:none}
+#street-slot:popover-open iframe{flex:1;min-height:200px;aspect-ratio:auto}
+#street-slot:popover-open .street-caption{padding-top:7px}
+@media(max-width:680px){#street-slot:popover-open{width:96vw;padding-inline:8px}}
 #orbit{color:var(--active);background:var(--tint);border-color:transparent;min-height:40px}
 #orbit:hover{border-color:var(--accent)}
 .sheet{container-type:inline-size}
+@media(min-width:1025px){
+  /* Trade the conversation rail for the details rail, keeping the city and
+     Cesium's credit strip together. Closing details restores the chat. */
+  .main:has(.in-city .sheet:not([hidden])){grid-template-columns:minmax(0,1fr)}
+  .main:has(.in-city .sheet:not([hidden]))>.side{display:none}
+  .stage.in-city{--detail:clamp(395px,33vw,530px)}
+}
 @container (min-width:670px){
-  .sv-on .sheet-body{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);column-gap:24px;align-content:start}
+  .sv-on .sheet-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr);column-gap:24px;align-content:start}
   .sv-on .sheet-body>div,.sv-on .sheet-body>details{grid-column:1/-1;min-width:0}
   .sv-on .sheet-body>.kpis{grid-column:1;align-content:center}
-  .sv-on .sheet-body>#street-slot{grid-column:2;margin-top:12px}
+  .sv-on .sheet-body>#street-slot:not([popover]){grid-column:2;margin-top:12px}
 }
 @media(max-width:1159px){
   /* A live city needs its own viewport and a separate, unobstructed credit row. */
@@ -460,11 +484,12 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
   .stage.in-city:has(.sheet:not([hidden])) .sheet-head{max-height:55%;padding-block:10px}
 }
 
-/* 實色面板不取樣背景影片和地圖圖磚。 */
-.tools,.histo,.sheet,.side-foot,.pop,dialog,.map-info,.mapctl,.legend,.credits,.tip{
+/* 實色白面板，不取樣背景影片和地圖圖磚。 */
+.brand,.tools,.histo,.sheet,.side-foot,.pop,dialog,.map-info,.mapctl,.legend,.credits,.tip{
   background:var(--surface);border:1px solid var(--edge-line);border-radius:var(--panel);
   box-shadow:var(--shadow);color:var(--ink);
 }
+@media(forced-colors:active){.map-page .price-dot{forced-color-adjust:none}}
 .pop,dialog,.sheet,.tip{box-shadow:var(--lift)}
 .stage:not(.in-city) .plot{border-radius:var(--panel) var(--panel) 0 0;box-shadow:none}
 .stage:not(.in-city) .histo{border-radius:0 0 var(--panel) var(--panel);border-top:1px solid var(--rule-blue)}
@@ -473,7 +498,7 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
 #histo-svg text{font:500 11px var(--figures);fill:var(--muted)}
 #histo-svg .guide{stroke:var(--ink);stroke-width:1.4;stroke-dasharray:3 3;pointer-events:none}
 #histo-svg .bar path{transition:fill .14s}
-#histo-svg .bar:is(:focus,:hover) path{fill:var(--active)}
+#histo-svg .bar:is(:focus,:hover) path{filter:brightness(.85) saturate(1.2)}
 #histo-svg .bar.selected rect{fill:var(--canvas)}
 #histo-svg .bar.selected:is(:hover,:focus) rect{fill:var(--tint)}
 .histo #basis{font-size:12px;color:var(--muted)}
@@ -670,38 +695,50 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
 /* Keep labels in sync with camera projection without tweening their transforms. */
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;contain:strict}
 .lbl{
-  position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;transition:none;
-  display:flex;align-items:center;gap:7px;color:var(--ink);
-  background:var(--surface);border:1px solid var(--rule);box-shadow:0 2px 5px #1537582b;
+  position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;
+  display:flex;align-items:center;gap:8px;color:var(--ink);background:var(--surface);
+  border:1px solid var(--rule);box-shadow:0 1px 0 #fff inset,0 2px 6px #15375826,0 8px 18px #1537581a;
+  transition:opacity .15s,scale .18s var(--settle),visibility .15s,border-color .15s;
+  transform-origin:50% 100%;text-align:left
 }
-.lbl.off{visibility:hidden;pointer-events:none}
-.lbl:hover,.lbl:focus-visible,.lbl.bld.sel{
-  z-index:3;background:var(--tint);color:var(--active);border-color:var(--accent);
-  box-shadow:0 0 0 1px var(--accent),var(--shadow)
-}
+.lbl.off{visibility:hidden;pointer-events:none;opacity:0;scale:.94}
+.lbl.below{--anchor:8px;transform-origin:50% 0}
 .lbl::after{
-  content:"";position:absolute;left:50%;bottom:-5px;width:8px;height:8px;margin-left:-4px;rotate:45deg;
-  background:inherit;border:inherit;border-width:0 1px 1px 0;
+  content:"";position:absolute;left:50%;bottom:-9px;translate:-50% 0;
+  width:5px;height:5px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px #fff
 }
-.lbl.dist{padding:6px 11px;border-radius:8px;font:600 14px/1.3 var(--sans);letter-spacing:.06em}
-.lbl.dist::after{width:1px;height:10px;rotate:0;bottom:-11px;margin-left:0;background:var(--ink);border:none}
-.lbl.dist:hover::after{background:var(--accent)}
-.lbl.zone{padding:6px 12px 6px 6px;border-radius:12px;text-align:left}
-.lbl.zone i{
-  flex:none;display:grid;place-items:center;width:28px;height:32px;border-radius:6px;
-  font:600 13px/1 var(--sans);color:var(--active);background:var(--tint)
+.lbl.below::after{bottom:auto;top:-9px}
+.lbl:hover,.lbl:focus-visible,.lbl.bld.sel{
+  z-index:3;border-color:var(--accent);background-color:var(--tint);color:var(--active);
+  box-shadow:0 0 0 1px var(--accent),0 6px 16px #15375833
+}
+.lbl:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lbl.bld.sel::after{background:var(--accent);box-shadow:0 0 0 4px #ffffffc0,0 0 0 9px #257de033}
+.has-selection .bld:not(.off,.sel,:hover,:focus-visible){opacity:.72;scale:.95}
+.lbl.dist{padding:6px 11px 6px 7px;border-radius:19px;width:154px;min-height:60px}
+.landmark{width:38px;height:38px;flex:none;color:var(--accent)}
+.district-copy{display:grid;flex:1;gap:2px;line-height:1.25}
+.district-copy>span{display:flex;align-items:center;gap:4px;font-size:11px}
+.district-copy small{margin-left:auto;font-size:10.5px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.lbl b{font:600 14px/1.3 var(--sans)}
+.lbl em{font:570 16px/1.22 var(--figures);letter-spacing:-.055em;color:var(--ink)}
+.price-dot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #0000002e}
+.lbl.zone{padding:6px 13px 6px 7px;border-radius:24px}
+.lbl.zone>i{
+  flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;
+  font:600 13px/1 var(--sans);color:var(--active);background:var(--tint);border:1px solid var(--line)
 }
 .lbl.zone div{display:flex;flex-direction:column}
-.lbl.zone b{font:600 14px/1.3 var(--sans)}
-.lbl.zone span{color:var(--muted);font:500 12px/1.4 var(--sans)}
-.lbl.zone span em{font:600 15px/1.3 var(--figures);letter-spacing:-.055em;color:var(--accent)}
-.lbl.bld{padding:6px 11px;border-radius:30px;gap:4px;font:600 15px/1.2 var(--figures);letter-spacing:-.055em}
-.lbl.bld i{width:5px;height:14px;border-radius:3px;margin-right:2px}
-.lbl.bld small{font-family:var(--tc)}
-.lbl.bld::after{border:0;box-shadow:1px 1px 0 var(--rule)}
-@media(pointer:coarse){.lbl.bld,.lbl.dist{min-height:40px}}
-.lbl.bld small{font-size:11px}
-.lbl.bld.sel{z-index:2}
+.lbl.zone b{max-width:15em;overflow:hidden;text-overflow:ellipsis}
+.lbl.zone span{display:flex;align-items:center;gap:5px;color:var(--secondary);font:500 12px/1.4 var(--sans)}
+.lbl.bld{padding:7px 12px;border-radius:30px;gap:5px}
+.lbl.bld small{font-size:11px;color:var(--muted)}
+@media(pointer:coarse){.lbl.bld{min-height:42px}}
+@media(max-width:530px){
+  .lbl.dist{width:143px;min-height:54px;padding:5px 8px;gap:6px}
+  .landmark{width:32px;height:32px}
+  .lbl b{font-size:13px}
+}
 #crumbs{
   position:absolute;top:var(--edge);left:50%;translate:-50% 0;display:flex;align-items:center;gap:2px;
   padding:3px;border-radius:11px;font:500 13px/1.4 var(--sans);color:var(--secondary);
@@ -714,3 +751,7 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
 #crumbs [aria-current]{font-weight:600;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #crumbs .sep{color:var(--muted)}
 #crumbs .hint{padding:7px 12px;color:var(--secondary);font-size:13px}
+
+/* 地圖頁按鈕維持實色（彩色漸層只留在首頁）。 */
+.map-page .launch:enabled{background:var(--accent);color:#fff;box-shadow:none}
+.map-page .launch:enabled:hover{background:var(--active)}
