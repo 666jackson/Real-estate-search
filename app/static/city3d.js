@@ -389,9 +389,18 @@ class CityView {
     canvas.addEventListener('wheel',stop,options);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},options);
     reduceMotion.addEventListener('change',()=>{stop();this.orbitControl()},options);
-    const pick=pos=>this.updating?null:this.features.get(scene.pick(pos));
+    // Google 3D tiles sit on top of the NLSC volumes, so scene.pick alone returns the Google mesh.
+    // drillPick only identifies which of *our* NLSC features lies under the cursor; nothing is read or
+    // measured from the Google tiles (no positions, heights or depths).
+    const pick=(pos,deep)=>{
+      if(this.updating)return null;
+      const top=this.features.get(scene.pick(pos));
+      if(top||!this.google||!deep)return top;
+      for(const hit of scene.drillPick(pos,4)){const item=this.features.get(hit);if(item?.row)return item}
+      return null;
+    };
     const select=pos=>{
-      const item=pick(pos);
+      const item=pick(pos,true);
       if(item?.row){this.clearHover();openSheet(item.row[0])}
     };
     const types=Cesium.ScreenSpaceEventType;
@@ -403,7 +412,7 @@ class CityView {
       this.pendingFrame=requestAnimationFrame(()=>{
         this.pendingFrame=0;
         if(this.moving)return;
-        const item=pick(pos);
+        const item=pick(pos,true);
         if(item!==this.hover)this.clearHover();
         if(!item?.row)return;
         const tip=$('tip');
