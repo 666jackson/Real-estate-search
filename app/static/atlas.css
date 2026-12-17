@@ -755,3 +755,10 @@ dialog::backdrop{background:rgb(20 20 16 / 45%)}
 /* 地圖頁按鈕維持實色（彩色漸層只留在首頁）。 */
 .map-page .launch:enabled{background:var(--accent);color:#fff;box-shadow:none}
 .map-page .launch:enabled:hover{background:var(--active)}
+
+#city-toast{
+  position:absolute;left:50%;bottom:calc(var(--edge) + 44px);translate:-50% 0;z-index:6;max-width:min(560px,90%);
+  padding:9px 16px;border-radius:var(--pill);background:var(--surface);color:var(--ink);border:1px solid var(--edge-line);
+  box-shadow:var(--lift);font:500 14px/1.45 var(--sans);text-align:center;pointer-events:none
+}
+#city-toast[hidden]{display:none}

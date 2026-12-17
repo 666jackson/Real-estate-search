@@ -75,6 +75,19 @@ class CityView {
     this.closed=false;
   }
 
+  toast(text){
+    let t=$('city-toast');
+    if(!t){t=document.createElement('div');t.id='city-toast';t.setAttribute('role','status');$('city').parentElement.append(t)}
+    t.textContent=text;t.hidden=false;
+    clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>{t.hidden=true},3600);
+  }
+
+  orbitNote(){
+    return reduceMotion.matches
+      ?'系統已開啟「減少動態效果」，所以只移到建物旁、不自動環繞（Windows：設定 → 協助工具 → 視覺效果 → 動畫效果）'
+      :'拖曳、滾輪或按 Esc 停止環繞';
+  }
+
   message(text,failed=false){
     if(this.closed)return;
     $('city-state').hidden=!text;
@@ -122,7 +135,7 @@ class CityView {
       ];
       if(this.google){
         const url='https://tile.googleapis.com/v1/3dtiles/root.json?key='+encodeURIComponent(CONFIG.map_tiles_key);
-        jobs.push(this.addTiles(url,true).catch(()=>this.fail('Google 3D 圖磚無法載入。')));
+        jobs.push(this.addTiles(url,true).then(t=>{this.googleTiles=t;return t}).catch(()=>this.dropGoogle()));
       }
       const [taipei,newTaipei]=await Promise.all(jobs);
       if(this.closed)return;
@@ -220,6 +233,8 @@ class CityView {
     this.clearHover();
     this.nearest=priceGrid(rows);
     this.heights.clear();
+    this.matched=0;
+    this.viewer.scene.screenSpaceCameraController.enableCollisionDetection=true;
     this.matched=0;
     for(const entries of this.tiles.values())this.paint(entries);
     this.viewer?.scene.requestRender();
@@ -406,20 +421,19 @@ class CityView {
     canvas.addEventListener('wheel',stop,options);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},options);
     reduceMotion.addEventListener('change',()=>{stop();this.orbitControl()},options);
-    // Google 3D tiles sit on top of the NLSC volumes, so scene.pick alone returns the Google mesh.
-    // drillPick only identifies which of *our* NLSC features lies under the cursor; nothing is read or
-    // measured from the Google tiles (no positions, heights or depths).
-    const pick=(pos,deep)=>{
+    // Identify which of *our* NLSC volumes is under the cursor. The Google tileset is left out of this
+    // one pick pass (show=false only while scene.pick runs; nothing is drawn differently on screen), so the
+    // Google mesh never swallows the click. Nothing is read or measured from the Google tiles.
+    const pick=pos=>{
       if(this.updating)return null;
-      const top=this.features.get(scene.pick(pos));
-      if(top||!this.google||!deep)return top;
-      let any=null;
-      for(const hit of scene.drillPick(pos,4)){const item=this.features.get(hit);if(item?.row)return item;any??=item}
-      return any;
+      const g=this.googleTiles,was=g?.show;
+      if(g)g.show=false;
+      try{return this.features.get(scene.pick(pos))||null}
+      finally{if(g)g.show=was}
     };
     const select=pos=>{
-      const item=pick(pos,true);
-      if(item?.row){this.clearHover();openSheet(item.row[0]);return}
+      const item=pick(pos);
+      if(item?.row){this.clearHover();this.toast('前往並環繞這棟建物・'+this.orbitNote());openSheet(item.row[0]);return}
       if(!item)return;
       const [lng,lat]=twd97ToLngLat(item.e,item.n);
       if(!Number.isFinite(lng)||!Number.isFinite(lat))return;
@@ -428,6 +442,7 @@ class CityView {
       this.endOrbit();
       this.orbitAt(lng,lat,Number(item.feature.getProperty('BUILD_H'))||30);
       this.orbitControl();
+      this.toast('這棟沒有符合目前條件的成交，環繞觀看・'+this.orbitNote());
     };
     const types=Cesium.ScreenSpaceEventType;
     handler.removeInputAction(types.LEFT_DOUBLE_CLICK);
@@ -438,7 +453,7 @@ class CityView {
       this.pendingFrame=requestAnimationFrame(()=>{
         this.pendingFrame=0;
         if(this.moving)return;
-        const item=pick(pos,true);
+        const item=pick(pos);
         if(item!==this.hover)this.clearHover();
         if(!item)return;
         const tip=$('tip');
@@ -476,6 +491,20 @@ class CityView {
       e.preventDefault();
       scene.requestRender();
     };
+  }
+
+  // Google 3D unavailable (daily quota reached = HTTP 429, key/network error): keep the city usable with the
+  // NLSC buildings on the NLSC basemap instead of failing the whole 3D view.
+  dropGoogle(){
+    if(this.closed||!this.viewer)return;
+    this.google=false;this.googleTiles=null;
+    document.body.classList.remove('google-city');
+    this.viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({url:EMAP,maximumLevel:19}));
+    this.neutral=Cesium.Color.fromCssColorString('#d7dce2').withAlpha(.55);
+    this.colors=new Map(RAMP.map(c=>[c,Cesium.Color.fromCssColorString(c)]));
+    for(const entries of this.tiles.values())this.paint(entries);
+    this.toast('Google 3D 今天暫時無法使用（可能已達每日免費額度），改用國土測繪中心 3D 建物。');
+    this.viewer.scene.requestRender();
   }
 
   fail(message){

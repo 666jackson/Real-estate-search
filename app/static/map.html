@@ -1128,7 +1128,8 @@ function closeSheet(){
 }
 async function openSheet(bid,keep){
   if(!keep){
-    closeStreetView();streetDismissed=false;
+    // 3D: the camera orbit comes first; Street View stays one click away (it must cover a non-Google map).
+    closeStreetView();streetDismissed=!!city;
     city?.prepareOrbit(bid);
   }
   selected=bid;markSelection();
