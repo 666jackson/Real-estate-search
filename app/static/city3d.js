@@ -77,9 +77,9 @@ class CityView {
       await loadCesium();
       if(this.closed)return;
       failure='無法啟動 3D，請確認瀏覽器支援 WebGL 2。';
-      const imagery=new Cesium.UrlTemplateImageryProvider({url:EMAP,maximumLevel:19});
+      const imagery=this.google?null:new Cesium.UrlTemplateImageryProvider({url:EMAP,maximumLevel:19});
       const viewer=this.viewer=new Cesium.Viewer('city',{
-        baseLayer:new Cesium.ImageryLayer(imagery),
+        baseLayer:imagery?new Cesium.ImageryLayer(imagery):false,
         terrainProvider:new Cesium.EllipsoidTerrainProvider(),
         baseLayerPicker:false,geocoder:false,sceneModePicker:false,navigationHelpButton:false,
         timeline:false,animation:false,infoBox:false,selectionIndicator:false,
@@ -90,9 +90,10 @@ class CityView {
       viewer.scene.globe.preloadAncestors=false;
       viewer.scene.globe.preloadSiblings=false;
       viewer.scene.screenSpaceCameraController.minimumZoomDistance=40;
-      viewer.scene.postRender.addEventListener(()=>placeLabels());
+      if(this.google)viewer.scene.screenSpaceCameraController.enableCollisionDetection=false;
+      viewer.scene.postRender.addEventListener(()=>{if(!this.orbit?.running)placeLabels()});
       viewer.scene.renderError.addEventListener(()=>queueMicrotask(()=>this.fail('3D 畫面中斷，請重試。')));
-      imagery.errorEvent.addEventListener(()=>this.message('國土測繪中心底圖部分載入失敗。',true));
+      imagery?.errorEvent.addEventListener(()=>this.message('國土測繪中心底圖部分載入失敗。',true));
       this.neutral=Cesium.Color.fromCssColorString('#d7dce2').withAlpha(this.google ? .18 : .55);
       this.colors=new Map(RAMP.map(c=>[c,Cesium.Color.fromCssColorString(c).withAlpha(this.google ? .52 : 1)]));
       this.bindInput();
@@ -228,7 +229,99 @@ class CityView {
     return [Cesium.Math.toDegrees(c.longitude),Cesium.Math.toDegrees(c.latitude)];
   }
 
+  // Resolve an explicit click only. A later API/filter refresh may replace
+  // the sheet, but must never restart an interrupted camera.
+  prepareOrbit(bid){
+    this.endOrbit();
+    if(!this.viewer||this.closed||document.hidden)return;
+    this.pendingBid=bid;
+    this.viewer.camera.cancelFlight();
+  }
+
+  focusBuilding(b){
+    if(this.pendingBid!==b.bid||this.closed||!this.viewer||document.hidden)return;
+    this.pendingBid=null;
+    if(!Number.isFinite(b.lng)||!Number.isFinite(b.lat))return;
+    // Only the DB position and NLSC BUILD_H (or DB floors) define this ENU frame.
+    // No terrain/photogrammetry queries, even for the initial flight.
+    const h=this.heights.get(b.bid)||Math.max(0,Number(b.total_floors)||0)*3;
+    const origin=Cesium.Cartesian3.fromDegrees(b.lng,b.lat,h*.5);
+    this.orbit={
+      frame:Cesium.Transforms.eastNorthUpToFixedFrame(origin),
+      heading:this.viewer.camera.heading,pitch:Cesium.Math.toRadians(-25),
+      range:Math.min(400,Math.max(150,h*3.4)),running:false
+    };
+    this.target=[b.lng,b.lat];
+    if(reduceMotion.matches){
+      this.viewer.camera.setView(this.orbitView());
+      this.viewer.scene.requestRender();
+    }else if(!stage.classList.contains('sv-on'))this.resumeOrbit();
+  }
+
+  orbitView(){
+    const {frame,heading,pitch,range}=this.orbit;
+    const horizontal=range*Math.cos(pitch);
+    const local=new Cesium.Cartesian3(-Math.sin(heading)*horizontal,-Math.cos(heading)*horizontal,-range*Math.sin(pitch));
+    return {
+      destination:Cesium.Matrix4.multiplyByPoint(frame,local,new Cesium.Cartesian3()),
+      orientation:{heading,pitch,roll:0}
+    };
+  }
+
+  orbitControl(){
+    const button=$('orbit');
+    if(!button)return;
+    button.hidden=!this.orbit||reduceMotion.matches||stage.classList.contains('sv-on');
+    button.textContent=this.orbit?.running?'暫停環繞':'繼續環繞';
+    button.onclick=()=>this.orbit?.running?this.pauseOrbit():this.resumeOrbit();
+  }
+
+  resumeOrbit(){
+    const o=this.orbit;
+    if(!o||o.running||this.closed||document.hidden||reduceMotion.matches)return;
+    this.clearHover();
+    const {camera,scene}=this.viewer;
+    o.running=true;
+    this.orbitControl();
+    $('labels').hidden=true;
+    const start=performance.now();
+    this.orbitTimer=setTimeout(()=>this.pauseOrbit(),120000);
+    let last=0;
+    const tick=now=>{
+      if(!o.running||o!==this.orbit)return;
+      if(document.hidden||reduceMotion.matches||now-start>=120000){this.pauseOrbit();return}
+      if(last)o.heading+=Cesium.Math.toRadians(8)*Math.min(.1,(now-last)/1000);
+      last=now;
+      camera.setView(this.orbitView());
+      scene.requestRender();
+      this.orbitFrame=requestAnimationFrame(tick);
+    };
+    camera.flyTo({...this.orbitView(),duration:1.6,easingFunction:Cesium.EasingFunction.CUBIC_IN_OUT,
+      complete:()=>{if(o.running)this.orbitFrame=requestAnimationFrame(tick)},
+      cancel:()=>{if(o.running)this.pauseOrbit()}});
+  }
+
+  pauseOrbit(){
+    this.pendingBid=null;
+    if(!this.orbit?.running)return false;
+    this.orbit.running=false;
+    clearTimeout(this.orbitTimer);
+    cancelAnimationFrame(this.orbitFrame);
+    this.viewer.camera.cancelFlight();
+    $('labels').hidden=false;
+    this.orbitControl();
+    declutter();
+    return true;
+  }
+
+  endOrbit(){
+    this.pauseOrbit();
+    this.orbit=null;
+    this.orbitControl();
+  }
+
   fly(center,initial=false){
+    this.endOrbit();
     this.target=center;
     if(!this.viewer||this.closed)return;
     const {camera}=this.viewer;
@@ -268,6 +361,7 @@ class CityView {
   }
 
   zoom(direction){
+    this.pauseOrbit();
     if(!this.viewer||this.closed)return;
     const camera=this.viewer.camera;
     camera.cancelFlight();
@@ -288,6 +382,13 @@ class CityView {
 
   bindInput(){
     const {canvas,scene,camera,screenSpaceEventHandler:handler}=this.viewer;
+    this.inputEvents=new AbortController();
+    const options={passive:true,signal:this.inputEvents.signal};
+    const stop=()=>this.pauseOrbit();
+    canvas.addEventListener('pointerdown',stop,options);
+    canvas.addEventListener('wheel',stop,options);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()},options);
+    reduceMotion.addEventListener('change',()=>{stop();this.orbitControl()},options);
     const pick=pos=>this.updating?null:this.features.get(scene.pick(pos));
     const select=pos=>{
       const item=pick(pos);
@@ -331,6 +432,7 @@ class CityView {
     canvas.setAttribute('aria-label','3D 城市，方向鍵移動，Enter 開啟畫面中央建物明細');
     canvas.onkeydown=e=>{
       const move={ArrowLeft:'moveLeft',ArrowRight:'moveRight',ArrowUp:'moveUp',ArrowDown:'moveDown'}[e.key];
+      if(move)this.pauseOrbit();
       if(move)camera[move](camera.positionCartographic.height*.12);
       else if(e.key==='Enter')select(new Cesium.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2));
       else return;
@@ -346,6 +448,8 @@ class CityView {
   }
 
   destroy(){
+    this.inputEvents?.abort();
+    this.endOrbit();
     if(this.moving)backgroundFilm.setMoving(false);
     this.closed=true;
     clearTimeout(this.timeout);clearTimeout(this.logTimer);

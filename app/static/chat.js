@@ -203,7 +203,7 @@ const assistant = (() => {
         F[key] = value;
       }
     }
-    if (!PRIV() && F.photo_filter === 'has_photo') F.photo_filter = 'all';
+    if (!PRIV() || F.photo_filter !== 'has_photo') F.photo_filter = 'all';
     syncSide();
     renderBar();
     // The server already resolved this zone and district together. A valid
@@ -212,7 +212,7 @@ const assistant = (() => {
     turn.key = qs();
     labels = data.chips.flatMap(({key,label}) => {
       const keys = keysFor(key);
-      if (!keys.length) return [];
+      if (!keys.length || (keys.includes('photo_filter') && F.photo_filter === 'all')) return [];
       const watch = key === 'price' ? keys.concat('include_parking') : keys;
       return [{label: String(label).replace('扣車位','扣除車位').replace('萬/坪','萬／坪'), keys, watch, value: signature(watch)}];
     });
@@ -232,7 +232,10 @@ const assistant = (() => {
     const basis = data.basis || (F.include_parking ? '含車位' : '扣除車位');
     const primary = element('div','summary-price',chat ? '總價中位數' : '總價預算');
     const total = chat ? fmt(data.median_wan)+' 萬' : $('price-readout').textContent;
-    primary.append(element('strong','',total), element('small','',basis));
+    const amount = element('strong','', total.replace(/\s*萬.*$/,''));
+    const unit = total.match(/萬.*$/)?.[0];
+    if (unit) amount.append(element('span','',unit));
+    primary.append(amount, element('small','',basis));
     const detail = element('div','summary-detail',fmt(data.tx_count)+' 筆 · '+fmt(data.building_count)+' 棟');
     if (chat) detail.append(element('span','','單價中位數 '+fmt(data.median_unit_wan)+' 萬／坪（'+basis+'）'));
     $('stats').replaceChildren(primary,detail);
@@ -338,7 +341,7 @@ const assistant = (() => {
   }
   async function ask(input) {
     const message = input.trim().slice(0,500);
-    if (!message || active || !online || $('svpanel')) return;
+    if (!message || active || !online) return;
     advanced(false);
     $('welcome').hidden = true;
     $('message').value = '';
